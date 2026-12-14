@@ -1,0 +1,526 @@
+// Package config provides runtime configuration, provider presets, and safe
+// environment/file loading for Actilo.
+package config
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// ProviderKind identifies which multimodal backend drives the agent.
+type ProviderKind string
+
+const (
+	ProviderMock       ProviderKind = "mock"
+	ProviderOpenAI     ProviderKind = "openai"
+	ProviderGemini     ProviderKind = "gemini"
+	ProviderGeminiLive ProviderKind = "gemini-live"
+	ProviderAnthropic  ProviderKind = "anthropic"
+	ProviderOpenRouter ProviderKind = "openrouter"
+	ProviderOllama     ProviderKind = "ollama"
+	ProviderVercel     ProviderKind = "vercel"
+)
+
+// DriverKind identifies which desktop automation driver is used.
+type DriverKind string
+
+const (
+	DriverAuto    DriverKind = "auto"
+	DriverX11     DriverKind = "x11"
+	DriverWindows DriverKind = "windows"
+	DriverMock    DriverKind = "mock"
+)
+
+// Config holds all Actilo engine, driver, safety, and HUD settings.
+type Config struct {
+	Provider           ProviderKind  `json:"provider"`
+	Model              string        `json:"model"`
+	BaseURL            string        `json:"base_url"`
+	APIKey             string        `json:"-"` // Never serialized to JSON on disk.
+	Driver             DriverKind    `json:"driver"`
+	Display            string        `json:"display"`
+	ListenAddr         string        `json:"listen_addr"`
+	MaxSteps           int           `json:"max_steps"`
+	KeepScreenshots    int           `json:"keep_screenshots"`
+	JPEGQuality        int           `json:"jpeg_quality"`
+	CaptureMaxWidth    int           `json:"capture_max_width"`
+	GridOverlay        bool          `json:"grid_overlay"`
+	SettlePollInterval time.Duration `json:"settle_poll_interval"`
+	SettleQuietWindow  time.Duration `json:"settle_quiet_window"`
+	SettleTimeout      time.Duration `json:"settle_timeout"`
+	ConfirmTimeout     time.Duration `json:"confirm_timeout"`
+	ConfirmAllActions  bool          `json:"confirm_all_actions"`
+	MouseTakeoverPx    int           `json:"mouse_takeover_px"`
+	TraceDir           string        `json:"trace_dir"`
+	RedactPasswords    bool          `json:"redact_passwords"`
+	VoiceReplies       bool          `json:"voice_replies"`
+
+	// Mode is the interaction mode: drive | background | guide | dry-run.
+	Mode string `json:"mode"`
+	// InstantShortcuts answers simple requests ("scroll down", "new tab")
+	// locally without a model call.
+	InstantShortcuts bool `json:"instant_shortcuts"`
+
+	// Decision lane. Empty DeciderModel uses the offline heuristic.
+	DeciderModel   string        `json:"decider_model"`
+	DeciderBaseURL string        `json:"decider_base_url"`
+	DeciderAPIKey  string        `json:"-"`
+	DeciderTimeout time.Duration `json:"decider_timeout"`
+
+	// Speech. Both speak OpenAI's audio API, so a local Phonon server
+	// (ptts-openai-server), OpenAI itself or any compatible server works.
+	// Empty TTSURL: Actilo does not speak. Empty STTURL: microphone audio goes
+	// to the planner model, which must then accept audio.
+	TTSURL    string `json:"tts_url"`
+	TTSModel  string `json:"tts_model"`
+	TTSVoice  string `json:"tts_voice"`
+	TTSAPIKey string `json:"-"`
+	STTURL    string `json:"stt_url"`
+	STTModel  string `json:"stt_model"`
+	STTAPIKey string `json:"-"`
+	STTLang   string `json:"stt_language"`
+
+	// APIToken, when set, is required on every /api and /ws request
+	// (Authorization: Bearer <token> or ?token=<token>). Never written to disk.
+	APIToken string `json:"-"`
+	// RunTimeout stops a task that has not finished in time (0 = no limit).
+	RunTimeout time.Duration `json:"run_timeout"`
+	// StreamIdleTimeout stops a turn when the model sends nothing for this long.
+	StreamIdleTimeout time.Duration `json:"stream_idle_timeout"`
+
+	// AllowedOrigins lists extra browser origins allowed to call the API.
+	// Same-host and loopback origins are always allowed.
+	AllowedOrigins []string `json:"allowed_origins,omitempty"`
+}
+
+// Default returns production-ready defaults suitable for both local desktops
+// and Docker Xvfb sandboxes.
+func Default() Config {
+	return Config{
+		Provider:           ProviderMock,
+		Model:              "gpt-5.4",
+		BaseURL:            "https://api.openai.com/v1",
+		Driver:             DriverAuto,
+		Display:            ":99",
+		ListenAddr:         ":8080",
+		MaxSteps:           40,
+		KeepScreenshots:    2,
+		JPEGQuality:        68,
+		CaptureMaxWidth:    1024,
+		GridOverlay:        true,
+		SettlePollInterval: 65 * time.Millisecond,
+		SettleQuietWindow:  160 * time.Millisecond,
+		SettleTimeout:      900 * time.Millisecond,
+		ConfirmTimeout:     30 * time.Second,
+		ConfirmAllActions:  false,
+		MouseTakeoverPx:    40,
+		TraceDir:           "",
+		RedactPasswords:    true,
+		VoiceReplies:       false,
+		Mode:               "drive",
+		InstantShortcuts:   true,
+		DeciderTimeout:     2500 * time.Millisecond,
+		TTSModel:           "tts-1",
+		TTSVoice:           "default",
+		STTModel:           "whisper-1",
+		RunTimeout:         5 * time.Minute,
+		StreamIdleTimeout:  45 * time.Second,
+	}
+}
+
+// DataDir returns the Actilo data folder: $ACTILO_HOME, else ~/.actilo.
+func DataDir() string {
+	if v := strings.TrimSpace(os.Getenv("ACTILO_HOME")); v != "" {
+		return v
+	}
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return ".actilo"
+	}
+	return filepath.Join(home, ".actilo")
+}
+
+// DefaultConfigPath returns ~/.actilo/config.json when a home directory exists.
+func DefaultConfigPath() string {
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return "actilo.config.json"
+	}
+	return filepath.Join(home, ".actilo", "config.json")
+}
+
+// Load merges defaults, optional JSON config file, and environment overrides.
+// Environment variables always take precedence over file configuration.
+func Load(path string) (Config, error) {
+	loadDotEnv(".env")
+	if exe, err := os.Executable(); err == nil {
+		loadDotEnv(filepath.Join(filepath.Dir(exe), ".env"))
+	}
+	ApplyLegacyEnv()
+	cfg := Default()
+
+	if path != "" {
+		data, err := os.ReadFile(path)
+		if err == nil {
+			if uErr := json.Unmarshal(data, &cfg); uErr != nil {
+				return cfg, fmt.Errorf("parse config %s: %w", path, uErr)
+			}
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return cfg, fmt.Errorf("read config %s: %w", path, err)
+		}
+	}
+
+	applyEnv(&cfg)
+	cfg.Finalize()
+	if err := cfg.Validate(); err != nil {
+		return cfg, err
+	}
+	return cfg, nil
+}
+
+// Finalize normalizes provider aliases and applies provider-specific default
+// base URLs and models when not explicitly overridden.
+func (c *Config) Finalize() {
+	switch strings.ToLower(string(c.Provider)) {
+	case "vercel-gateway", "ai-gateway", "vercel_ai_gateway":
+		c.Provider = ProviderVercel
+	}
+	applyProviderDefaults(c)
+	if k := keyForProvider(c.Provider); k != "" {
+		c.APIKey = k
+	}
+	if strings.TrimSpace(c.Mode) == "" {
+		c.Mode = "drive"
+	}
+}
+
+// HasKey reports whether an API key for p is available in the environment.
+func HasKey(p ProviderKind) bool { return keyForProvider(p) != "" }
+
+// KeyFor returns the API key for p from the environment ("" if none). The
+// value stays in memory; callers must never log or persist it.
+func KeyFor(p ProviderKind) string { return keyForProvider(p) }
+
+// ProviderDefaults returns a provider's standard endpoint and starting model,
+// ignoring ACTILO_BASE_URL and ACTILO_MODEL (used when switching providers).
+func ProviderDefaults(p ProviderKind) (baseURL, model string) {
+	switch p {
+	case ProviderVercel:
+		return "https://ai-gateway.vercel.sh/v1", "anthropic/claude-sonnet-4"
+	case ProviderOpenRouter:
+		return "https://openrouter.ai/api/v1", "anthropic/claude-sonnet-4"
+	case ProviderOllama:
+		return "http://127.0.0.1:11434/v1", "qwen2.5vl:7b"
+	case ProviderGemini:
+		return "https://generativelanguage.googleapis.com", "gemini-2.5-flash"
+	case ProviderGeminiLive:
+		return "https://generativelanguage.googleapis.com", "gemini-2.5-flash-native-audio-preview-12-2025"
+	case ProviderAnthropic:
+		return "https://api.anthropic.com", "claude-sonnet-4-20250514"
+	case ProviderOpenAI:
+		return "https://api.openai.com/v1", "gpt-5.4"
+	default:
+		return "", ""
+	}
+}
+
+// keyForProvider returns the API key for p from the environment. Only the
+// generic ACTILO_API_KEY and the provider's own variables are read, so a key
+// for one vendor is never sent to another vendor.
+func keyForProvider(p ProviderKind) string {
+	names := []string{"ACTILO_API_KEY"}
+	switch p {
+	case ProviderVercel:
+		names = append(names, "AI_GATEWAY_API_KEY", "VERCEL_AI_GATEWAY_API_KEY")
+	case ProviderOpenAI:
+		names = append(names, "OPENAI_API_KEY")
+	case ProviderGemini, ProviderGeminiLive:
+		names = append(names, "GEMINI_API_KEY", "GOOGLE_API_KEY")
+	case ProviderAnthropic:
+		names = append(names, "ANTHROPIC_API_KEY")
+	case ProviderOpenRouter:
+		names = append(names, "OPENROUTER_API_KEY")
+	case ProviderOllama:
+		names = append(names, "OLLAMA_API_KEY")
+	}
+	for _, n := range names {
+		if v := strings.TrimSpace(os.Getenv(n)); v != "" {
+			return v
+		}
+	}
+	return ""
+}
+
+// Save writes non-secret configuration fields to disk atomically.
+func (c Config) Save(path string) error {
+	if path == "" {
+		path = DefaultConfigPath()
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return fmt.Errorf("create config dir: %w", err)
+	}
+	data, err := json.MarshalIndent(c, "", "  ")
+	if err != nil {
+		return err
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, data, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
+}
+
+// Validate checks bounds on all numeric and enum settings.
+func (c Config) Validate() error {
+	if c.MaxSteps <= 0 {
+		return errors.New("max_steps must be > 0")
+	}
+	if c.KeepScreenshots < 1 {
+		return errors.New("keep_screenshots must be >= 1")
+	}
+	if c.JPEGQuality < 10 || c.JPEGQuality > 100 {
+		return errors.New("jpeg_quality must be in [10, 100]")
+	}
+	if c.CaptureMaxWidth < 320 {
+		return errors.New("capture_max_width must be >= 320")
+	}
+	if c.MouseTakeoverPx < 5 {
+		return errors.New("mouse_takeover_px must be >= 5")
+	}
+	switch strings.ToLower(strings.TrimSpace(c.Mode)) {
+	case "", "drive", "act", "background", "bg", "guide", "dry-run", "dryrun", "preview":
+	default:
+		return fmt.Errorf("mode %q is not one of drive, background, guide, dry-run", c.Mode)
+	}
+	return nil
+}
+
+func applyEnv(cfg *Config) {
+	if v := strings.TrimSpace(os.Getenv("ACTILO_PROVIDER")); v != "" {
+		cfg.Provider = ProviderKind(strings.ToLower(v))
+	}
+	if v := strings.TrimSpace(os.Getenv("ACTILO_MODEL")); v != "" {
+		cfg.Model = v
+	}
+	if v := strings.TrimSpace(os.Getenv("ACTILO_BASE_URL")); v != "" {
+		cfg.BaseURL = strings.TrimRight(v, "/")
+	}
+	if v := strings.TrimSpace(os.Getenv("ACTILO_DRIVER")); v != "" {
+		cfg.Driver = DriverKind(strings.ToLower(v))
+	}
+	if v := strings.TrimSpace(os.Getenv("DISPLAY")); v != "" {
+		cfg.Display = v
+	}
+	if v := strings.TrimSpace(os.Getenv("ACTILO_DISPLAY")); v != "" {
+		cfg.Display = v
+	}
+	if v := strings.TrimSpace(os.Getenv("ACTILO_LISTEN")); v != "" {
+		cfg.ListenAddr = v
+	}
+	if v := strings.TrimSpace(os.Getenv("ACTILO_TRACE_DIR")); v != "" {
+		cfg.TraceDir = v
+	}
+	if v := strings.TrimSpace(os.Getenv("ACTILO_MAX_STEPS")); v != "" {
+		if n, err := strconv.Atoi(v); err == nil {
+			cfg.MaxSteps = n
+		}
+	}
+	if v := strings.TrimSpace(os.Getenv("ACTILO_JPEG_QUALITY")); v != "" {
+		if n, err := strconv.Atoi(v); err == nil {
+			cfg.JPEGQuality = n
+		}
+	}
+	if v := strings.TrimSpace(os.Getenv("ACTILO_GRID")); v != "" {
+		cfg.GridOverlay = parseBool(v, cfg.GridOverlay)
+	}
+	if v := strings.TrimSpace(os.Getenv("ACTILO_CONFIRM_ALL")); v != "" {
+		cfg.ConfirmAllActions = parseBool(v, cfg.ConfirmAllActions)
+	}
+
+	if v := strings.TrimSpace(os.Getenv("ACTILO_MODE")); v != "" {
+		cfg.Mode = strings.ToLower(v)
+	}
+	if v := strings.TrimSpace(os.Getenv("ACTILO_INSTANT")); v != "" {
+		cfg.InstantShortcuts = parseBool(v, cfg.InstantShortcuts)
+	}
+	if v := strings.TrimSpace(os.Getenv("ACTILO_DECIDER_MODEL")); v != "" {
+		cfg.DeciderModel = v
+	}
+	if v := strings.TrimSpace(os.Getenv("ACTILO_DECIDER_BASE_URL")); v != "" {
+		cfg.DeciderBaseURL = strings.TrimRight(v, "/")
+	}
+	if v := strings.TrimSpace(os.Getenv("ACTILO_DECIDER_API_KEY")); v != "" {
+		cfg.DeciderAPIKey = v
+	}
+	applySpeechEnv(cfg)
+	if v := strings.TrimSpace(os.Getenv("ACTILO_RUN_TIMEOUT")); v != "" {
+		if d, err := time.ParseDuration(v); err == nil && d >= 0 {
+			cfg.RunTimeout = d
+		}
+	}
+	if v := strings.TrimSpace(os.Getenv("ACTILO_STREAM_IDLE_TIMEOUT")); v != "" {
+		if d, err := time.ParseDuration(v); err == nil && d > 0 {
+			cfg.StreamIdleTimeout = d
+		}
+	}
+	if v := strings.TrimSpace(os.Getenv("ACTILO_API_TOKEN")); v != "" {
+		cfg.APIToken = v
+	}
+	if v := strings.TrimSpace(os.Getenv("ACTILO_ALLOWED_ORIGINS")); v != "" {
+		cfg.AllowedOrigins = nil
+		for _, o := range strings.Split(v, ",") {
+			if o = strings.TrimSpace(o); o != "" {
+				cfg.AllowedOrigins = append(cfg.AllowedOrigins, o)
+			}
+		}
+	}
+
+	// Auto-upgrade provider from env if ACTILO_PROVIDER was unset and a key exists.
+	if strings.TrimSpace(os.Getenv("ACTILO_PROVIDER")) == "" && cfg.Provider == ProviderMock {
+		switch {
+		case os.Getenv("AI_GATEWAY_API_KEY") != "" || os.Getenv("VERCEL_AI_GATEWAY_API_KEY") != "":
+			cfg.Provider = ProviderVercel
+		case os.Getenv("OPENAI_API_KEY") != "":
+			cfg.Provider = ProviderOpenAI
+		case os.Getenv("GEMINI_API_KEY") != "" || os.Getenv("GOOGLE_API_KEY") != "":
+			cfg.Provider = ProviderGemini
+		case os.Getenv("ANTHROPIC_API_KEY") != "":
+			cfg.Provider = ProviderAnthropic
+		case os.Getenv("OPENROUTER_API_KEY") != "":
+			cfg.Provider = ProviderOpenRouter
+		}
+	}
+}
+
+func applyProviderDefaults(cfg *Config) {
+	switch cfg.Provider {
+	case ProviderVercel:
+		if os.Getenv("ACTILO_BASE_URL") == "" {
+			cfg.BaseURL = "https://ai-gateway.vercel.sh/v1"
+		}
+		if os.Getenv("ACTILO_MODEL") == "" && (cfg.Model == "" || cfg.Model == "gpt-5.4") {
+			cfg.Model = "anthropic/claude-sonnet-4"
+		}
+	case ProviderOpenRouter:
+		if os.Getenv("ACTILO_BASE_URL") == "" {
+			cfg.BaseURL = "https://openrouter.ai/api/v1"
+		}
+		if os.Getenv("ACTILO_MODEL") == "" {
+			cfg.Model = "anthropic/claude-sonnet-4"
+		}
+	case ProviderOllama:
+		if os.Getenv("ACTILO_BASE_URL") == "" {
+			cfg.BaseURL = "http://127.0.0.1:11434/v1"
+		}
+		if os.Getenv("ACTILO_MODEL") == "" {
+			cfg.Model = "qwen2.5vl:7b"
+		}
+	case ProviderGemini, ProviderGeminiLive:
+		if os.Getenv("ACTILO_BASE_URL") == "" {
+			cfg.BaseURL = "https://generativelanguage.googleapis.com"
+		}
+		if os.Getenv("ACTILO_MODEL") == "" {
+			if cfg.Provider == ProviderGeminiLive {
+				cfg.Model = "gemini-2.5-flash-native-audio-preview-12-2025"
+			} else {
+				cfg.Model = "gemini-2.5-flash"
+			}
+		}
+	case ProviderAnthropic:
+		if os.Getenv("ACTILO_BASE_URL") == "" {
+			cfg.BaseURL = "https://api.anthropic.com"
+		}
+		if os.Getenv("ACTILO_MODEL") == "" {
+			cfg.Model = "claude-sonnet-4-20250514"
+		}
+	}
+}
+
+func parseBool(s string, fallback bool) bool {
+	switch strings.ToLower(strings.TrimSpace(s)) {
+	case "1", "true", "yes", "on":
+		return true
+	case "0", "false", "no", "off":
+		return false
+	default:
+		return fallback
+	}
+}
+
+// loadDotEnv reads KEY=VALUE pairs from a .env file into process env if not already set.
+func loadDotEnv(path string) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return
+	}
+	for _, line := range strings.Split(string(data), "\n") {
+		line = strings.TrimSpace(strings.TrimSuffix(line, "\r"))
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		k, v, ok := strings.Cut(line, "=")
+		if !ok {
+			continue
+		}
+		k = strings.TrimSpace(k)
+		v = strings.TrimSpace(v)
+		if len(v) >= 2 && ((v[0] == '"' && v[len(v)-1] == '"') || (v[0] == '\'' && v[len(v)-1] == '\'')) {
+			v = v[1 : len(v)-1]
+		}
+		if k != "" && v != "" && os.Getenv(k) == "" {
+			_ = os.Setenv(k, v)
+		}
+	}
+}
+
+// applySpeechEnv reads the ACTILO_TTS_* and ACTILO_STT_* variables. A key is
+// only sent to the speech server it was set for.
+func applySpeechEnv(cfg *Config) {
+	if v := strings.TrimSpace(os.Getenv("ACTILO_TTS_URL")); v != "" {
+		cfg.TTSURL = strings.TrimRight(v, "/")
+	}
+	if v := strings.TrimSpace(os.Getenv("ACTILO_TTS_MODEL")); v != "" {
+		cfg.TTSModel = v
+	}
+	if v := strings.TrimSpace(os.Getenv("ACTILO_TTS_VOICE")); v != "" {
+		cfg.TTSVoice = v
+	}
+	if v := strings.TrimSpace(os.Getenv("ACTILO_TTS_API_KEY")); v != "" {
+		cfg.TTSAPIKey = v
+	}
+	if v := strings.TrimSpace(os.Getenv("ACTILO_STT_URL")); v != "" {
+		cfg.STTURL = strings.TrimRight(v, "/")
+	}
+	if v := strings.TrimSpace(os.Getenv("ACTILO_STT_MODEL")); v != "" {
+		cfg.STTModel = v
+	}
+	if v := strings.TrimSpace(os.Getenv("ACTILO_STT_API_KEY")); v != "" {
+		cfg.STTAPIKey = v
+	}
+	if v := strings.TrimSpace(os.Getenv("ACTILO_STT_LANGUAGE")); v != "" {
+		cfg.STTLang = v
+	}
+}
+
+// ApplyLegacyEnv copies settings written with the project's former prefix
+// (GODIVE_*) to their ACTILO_* names when those are unset, so an older .env
+// keeps working after the rename.
+func ApplyLegacyEnv() {
+	const legacy = "GODIVE_"
+	for _, kv := range os.Environ() {
+		k, v, ok := strings.Cut(kv, "=")
+		if !ok || !strings.HasPrefix(k, legacy) || v == "" {
+			continue
+		}
+		name := "ACTILO_" + strings.TrimPrefix(k, legacy)
+		if os.Getenv(name) == "" {
+			_ = os.Setenv(name, v)
+		}
+	}
+}
