@@ -1,0 +1,13 @@
+bin/
+dist/
+traces/
+.env
+*.exe
+*.out
+coverage.txt
+node_modules/
+sdk/typescript/dist/
+__pycache__/
+*.egg-info/
+.actilo/
+.design/
