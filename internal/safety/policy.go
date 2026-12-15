@@ -1,0 +1,272 @@
+// Package safety implements defense-in-depth runtime policy checks for
+// computer-use actions before they touch the real desktop.
+package safety
+
+import (
+	"fmt"
+	"net/url"
+	"regexp"
+	"strings"
+
+	"github.com/HosniBelfeki/actilo/internal/dsl"
+	"github.com/HosniBelfeki/actilo/internal/redact"
+)
+
+// Decision is the outcome of evaluating a command against the safety policy.
+type Decision struct {
+	Allowed      bool   `json:"allowed"`
+	NeedsConfirm bool   `json:"needs_confirm"`
+	Blocked      bool   `json:"blocked"`
+	Reason       string `json:"reason,omitempty"`
+	RuleID       string `json:"rule_id,omitempty"`
+}
+
+// ElementLookup resolves an accessibility element's human-readable label by ID.
+type ElementLookup func(id int) (label string, role string, ok bool)
+
+var (
+	// destructiveShellRe is a tripwire for typed shell text, not the real guard:
+	// opening a shell already needs approval (see shellApps), so this only has
+	// to catch the common destructive forms typed into a shell that is open.
+	destructiveShellRe = regexp.MustCompile(`(?i)\b(rm\s+-(rf|fr|r)\b|mkfs|dd\s+if=|format\s+[a-z]:|format-volume|clear-disk|diskpart|del\s+/[sqf]|rmdir\s+/s|rd\s+/s|remove-item\b[^\n]*-recurse|reg\s+delete|vssadmin|bcdedit|cipher\s+/w|shutdown|reboot|poweroff|stop-computer|restart-computer|chmod\s+(-r\s+)?777|curl\s+[^|]+\|\s*(ba)?sh|wget\s+[^|]+\|\s*(ba)?sh|irm\s+[^|]+\|\s*iex|iwr\s+[^|]+\|\s*iex|powershell(\.exe)?\s+[^\n]*-e(nc|ncodedcommand)?\s|invoke-expression|iex\s*\(|set-executionpolicy)`)
+	dangerousComboMap  = map[string]string{
+		"shift+delete": "Permanent file deletion shortcut",
+		"alt+f4":       "Force-close active window",
+		"ctrl+alt+del": "System security interrupt",
+		"cmd+q":        "Quit active macOS application",
+		"super+q":      "Quit active application",
+	}
+	riskyControlKeywords = []string{
+		"send", "submit", "pay", "purchase", "buy", "checkout", "order",
+		"delete", "remove", "erase", "destroy", "transfer", "wire", "confirm payment",
+		"publish", "post", "deploy", "authorize", "grant",
+	}
+	// schemeRe matches a URI scheme of two or more characters ("ms-msdt:"),
+	// not a drive letter ("C:").
+	schemeRe = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.\-]+:`)
+
+	executableSuffixes = []string{
+		".exe", ".com", ".scr", ".msi", ".msix", ".appx", ".bat", ".cmd", ".ps1", ".psm1",
+		".vbs", ".vbe", ".js", ".jse", ".wsf", ".wsh", ".hta", ".lnk", ".url", ".msc", ".cpl",
+		".reg", ".jar", ".appref-ms", ".sh", ".command", ".appimage", ".dmg", ".pkg", ".deb", ".rpm",
+	}
+
+	// shellApps are programs that can run arbitrary commands or change the
+	// system. Opening one by name ("open powershell") needs approval, because
+	// the driver resolves a bare name to its .exe and the suffix check above
+	// would never see it.
+	shellApps = map[string]bool{
+		"cmd": true, "command prompt": true, "powershell": true, "windows powershell": true,
+		"powershell ise": true, "pwsh": true, "wt": true, "terminal": true, "windows terminal": true,
+		"bash": true, "sh": true, "zsh": true, "wsl": true, "xterm": true, "konsole": true,
+		"gnome-terminal": true, "regedit": true, "registry editor": true, "mshta": true,
+		"wscript": true, "cscript": true, "rundll32": true, "regsvr32": true, "msiexec": true,
+		"certutil": true, "bitsadmin": true, "schtasks": true, "task scheduler": true,
+		"gpedit": true, "group policy": true, "mmc": true, "diskpart": true,
+	}
+)
+
+// Policy evaluates commands and enforces confirmation gates and hard blocks.
+type Policy struct {
+	ConfirmAllActions bool
+	AllowedURLSchemes map[string]bool
+}
+
+// DefaultPolicy returns the standard Actilo security policy.
+func DefaultPolicy(confirmAll bool) Policy {
+	return Policy{
+		ConfirmAllActions: confirmAll,
+		AllowedURLSchemes: map[string]bool{
+			"http":   true,
+			"https":  true,
+			"mailto": true,
+		},
+	}
+}
+
+// Evaluate checks a single Command (and optional accessibility lookup) and
+// returns whether it can run immediately, requires user confirmation, or is blocked.
+func (p Policy) Evaluate(cmd dsl.Command, lookup ElementLookup) Decision {
+	// Read-only annotations & speech never mutate system state.
+	switch cmd.Kind {
+	case dsl.CmdPoint, dsl.CmdRect, dsl.CmdCircle, dsl.CmdArrow, dsl.CmdLabel, dsl.CmdClear, dsl.CmdSay, dsl.CmdDone, dsl.CmdWait, dsl.CmdMove, dsl.CmdQuit:
+		return Decision{Allowed: true}
+	case dsl.CmdConfirm:
+		return Decision{
+			NeedsConfirm: true,
+			RuleID:       "explicit_confirm",
+			Reason:       defaultString(cmd.Text, "Model requested user confirmation"),
+		}
+	}
+
+	if cmd.Sensitive {
+		return Decision{
+			NeedsConfirm: true,
+			RuleID:       "model_sensitive_flag",
+			Reason:       "Action flagged as sensitive",
+		}
+	}
+
+	// Hard-block non-allowlisted URL schemes to prevent local protocol handler exploits.
+	if cmd.Kind == dsl.CmdURL {
+		u, err := url.Parse(strings.TrimSpace(cmd.Text))
+		if err != nil || u.Scheme == "" {
+			return Decision{
+				Blocked: true,
+				RuleID:  "invalid_url",
+				Reason:  fmt.Sprintf("Invalid URL %q", cmd.Text),
+			}
+		}
+		scheme := strings.ToLower(u.Scheme)
+		if !p.AllowedURLSchemes[scheme] {
+			return Decision{
+				Blocked: true,
+				RuleID:  "disallowed_url_scheme",
+				Reason:  fmt.Sprintf("URL scheme %q is blocked by safety policy", scheme),
+			}
+		}
+	}
+
+	// "open" is for apps, files and folders. A link scheme there would skip
+	// the url allowlist above (ms-msdt:, search-ms:, file: ...), so it is blocked.
+	if cmd.Kind == dsl.CmdOpen && schemeRe.MatchString(strings.TrimSpace(cmd.Text)) {
+		target := strings.ToLower(strings.TrimSpace(cmd.Text))
+		if !strings.HasPrefix(target, "http://") && !strings.HasPrefix(target, "https://") {
+			return Decision{
+				Blocked: true,
+				RuleID:  "open_link_scheme",
+				Reason:  fmt.Sprintf("%q is a link, not an app; links must use the url command", cmd.Text),
+			}
+		}
+	}
+
+	// Check opening executables or scripts.
+	if cmd.Kind == dsl.CmdOpen {
+		lower := strings.ToLower(strings.TrimSpace(cmd.Text))
+		if shellApps[appBaseName(lower)] {
+			return Decision{
+				NeedsConfirm: true,
+				RuleID:       "shell_open",
+				Reason:       fmt.Sprintf("Opening %q gives Actilo a command line or system tool", cmd.Text),
+			}
+		}
+		for _, ext := range executableSuffixes {
+			if strings.HasSuffix(lower, ext) {
+				return Decision{
+					NeedsConfirm: true,
+					RuleID:       "executable_open",
+					Reason:       fmt.Sprintf("Opening executable/installer %q requires confirmation", cmd.Text),
+				}
+			}
+		}
+	}
+
+	// Check dangerous keyboard chords.
+	if cmd.Kind == dsl.CmdPress || cmd.Kind == dsl.CmdHold {
+		norm := normalizeChord(cmd.Keys)
+		if desc, ok := dangerousComboMap[norm]; ok {
+			return Decision{
+				NeedsConfirm: true,
+				RuleID:       "dangerous_shortcut",
+				Reason:       fmt.Sprintf("%s (%s)", desc, cmd.Keys),
+			}
+		}
+	}
+
+	// Typing a secret (API key, token, card number) is how screen-borne
+	// prompt injection would exfiltrate it: always ask first.
+	if cmd.Kind == dsl.CmdType && redact.Contains(cmd.Text) {
+		return Decision{
+			NeedsConfirm: true,
+			RuleID:       "secret_in_typed_text",
+			Reason:       "The text to type looks like a password, key, token or card number",
+		}
+	}
+
+	// Check destructive shell commands in typed text.
+	if cmd.Kind == dsl.CmdType {
+		if match := destructiveShellRe.FindString(cmd.Text); match != "" {
+			return Decision{
+				NeedsConfirm: true,
+				RuleID:       "destructive_shell_text",
+				Reason:       fmt.Sprintf("Typed text contains potentially destructive command %q", match),
+			}
+		}
+	}
+
+	// Check accessibility control labels (Send, Delete, Pay, Submit...).
+	if cmd.Kind == dsl.CmdClickElement && lookup != nil {
+		if label, role, ok := lookup(cmd.ElementID); ok {
+			lower := strings.ToLower(label)
+			for _, kw := range riskyControlKeywords {
+				if containsWord(lower, kw) {
+					return Decision{
+						NeedsConfirm: true,
+						RuleID:       "risky_ui_control",
+						Reason:       fmt.Sprintf("Clicking %s %q requires your approval", defaultString(role, "control"), label),
+					}
+				}
+			}
+		}
+	}
+
+	if p.ConfirmAllActions {
+		return Decision{
+			NeedsConfirm: true,
+			RuleID:       "confirm_all_actions",
+			Reason:       fmt.Sprintf("Confirm-all mode enabled for %s", cmd.Raw),
+		}
+	}
+
+	return Decision{Allowed: true}
+}
+
+// WrapUntrustedText wraps text extracted from screen/accessibility trees with
+// explicit boundary markers to mitigate indirect prompt injection.
+func WrapUntrustedText(source, content string) string {
+	cleaned := strings.ReplaceAll(content, "[[/UNTRUSTED_SCREEN_DATA]]", "[/UNTRUSTED_SCREEN_DATA]")
+	return fmt.Sprintf("[[UNTRUSTED_SCREEN_DATA source=%q]]\n%s\n[[/UNTRUSTED_SCREEN_DATA]]", source, cleaned)
+}
+
+func normalizeChord(s string) string {
+	parts := strings.Split(strings.ToLower(strings.TrimSpace(s)), "+")
+	for i := range parts {
+		parts[i] = strings.TrimSpace(parts[i])
+	}
+	return strings.Join(parts, "+")
+}
+
+func containsWord(haystack, word string) bool {
+	if haystack == word {
+		return true
+	}
+	idx := strings.Index(haystack, word)
+	if idx == -1 {
+		return false
+	}
+	beforeOK := idx == 0 || !isAlphaNum(haystack[idx-1])
+	end := idx + len(word)
+	afterOK := end == len(haystack) || !isAlphaNum(haystack[end])
+	return beforeOK && afterOK
+}
+
+func isAlphaNum(b byte) bool {
+	return (b >= 'a' && b <= 'z') || (b >= '0' && b <= '9')
+}
+
+func defaultString(v, fallback string) string {
+	if strings.TrimSpace(v) == "" {
+		return fallback
+	}
+	return v
+}
+
+// appBaseName reduces an open target to the program name the shellApps table
+// uses: "C:\Windows\System32\cmd.exe" and "CMD.EXE" both become "cmd".
+func appBaseName(lower string) string {
+	if i := strings.LastIndexAny(lower, `\/`); i >= 0 {
+		lower = lower[i+1:]
+	}
+	lower = strings.Trim(lower, `"' `)
+	return strings.TrimSuffix(lower, ".exe")
+}
