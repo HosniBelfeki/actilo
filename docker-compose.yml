@@ -1,0 +1,58 @@
+services:
+  actilo:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    container_name: actilo-sandbox
+    ports:
+      # Loopback only: the HUD can drive the sandbox desktop.
+      - "127.0.0.1:${ACTILO_PORT:-8095}:8080"
+    environment:
+      ACTILO_PROVIDER: ${ACTILO_PROVIDER:-}
+      ACTILO_MODEL: ${ACTILO_MODEL:-}
+      ACTILO_DRIVER: ${ACTILO_DRIVER:-x11}
+      ACTILO_LISTEN: ":8080"
+      ACTILO_MODE: ${ACTILO_MODE:-drive}
+      ACTILO_API_TOKEN: ${ACTILO_API_TOKEN:-}
+      ACTILO_TRACE_DIR: "/home/actilo/traces"
+      ACTILO_SANDBOX_DEMO_APP: "1"
+      AI_GATEWAY_API_KEY: ${AI_GATEWAY_API_KEY:-}
+      VERCEL_AI_GATEWAY_API_KEY: ${VERCEL_AI_GATEWAY_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      # Spoken replies. Inside Compose the speech server is reached by its
+      # service name; it only answers when started with --profile voice.
+      ACTILO_TTS_URL: ${ACTILO_TTS_URL_DOCKER:-http://tts:8880/v1}
+      ACTILO_TTS_VOICE: ${ACTILO_TTS_VOICE:-default}
+      ACTILO_STT_URL: ${ACTILO_STT_URL_DOCKER:-}
+      ACTILO_STT_API_KEY: ${ACTILO_STT_API_KEY:-}
+      ACTILO_STT_MODEL: ${ACTILO_STT_MODEL:-whisper-1}
+    volumes:
+      - ./traces:/home/actilo/traces
+    restart: unless-stopped
+
+  # Phonon text-to-speech on the CPU, OpenAI-compatible (POST /v1/audio/speech).
+  # Start it with:  docker compose --profile voice up -d
+  # The 40m models are gated on Hugging Face: accept the terms on the model
+  # page and set HF_TOKEN. phonon-31m-en is Apache 2.0 and needs no token.
+  tts:
+    image: ghcr.io/gradium-ai/ptts-openai-server:${PHONON_IMAGE_TAG:-latest}
+    container_name: actilo-tts
+    profiles: ["voice"]
+    ports:
+      # The server has no authentication: keep it on loopback.
+      - "127.0.0.1:${PHONON_PORT:-8880}:8880"
+    environment:
+      PTTS_MODEL: ${PHONON_MODEL:-hf://gradium/phonon-31m-en}
+      PTTS_LANG: ${PHONON_LANG:-en}
+      PTTS_QUANT: ${PHONON_QUANT:-q8}
+      PTTS_IGNORE_SPEED: "true"
+      HF_TOKEN: ${HF_TOKEN:-}
+    volumes:
+      - phonon-cache:/home/phonon/.cache/huggingface
+    restart: unless-stopped
+
+volumes:
+  phonon-cache:
