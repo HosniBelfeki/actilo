@@ -1,0 +1,173 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/HosniBelfeki/actilo/protocol/actilo-protocol.v1.json",
+  "title": "Actilo control protocol",
+  "description": "Messages between the Actilo engine and its clients over /ws (WebSocket) and /api/events (Server-Sent Events). REST request bodies are included. Adding an optional field keeps version 1; removing, renaming or changing a field's meaning needs version 2.",
+  "x-version": "1",
+  "x-modes": ["drive", "background", "guide", "dry-run"],
+  "x-speeds": ["fast", "balanced", "deliberate"],
+  "x-rest": {
+    "GET /healthz": "Health",
+    "GET /api/status": "Status with context, elements and overlays",
+    "GET /api/readiness": "Readiness",
+    "GET /api/modes": "ModeInfo[]",
+    "GET /api/routines": "Routine[]",
+    "GET /api/events": "Server-Sent Events: one AgentEvent (or Init / UITrigger) per data line",
+    "POST /api/run": "RunRequest",
+    "POST /api/steer": "SteerRequest",
+    "POST /api/stop": "{}",
+    "POST /api/reset": "{}",
+    "POST /api/confirm": "ConfirmRequest",
+    "POST /api/preferences": "PreferencesRequest",
+    "POST /api/routines/run": "RoutineRunRequest",
+    "POST /api/instant": "InstantRequest",
+    "POST /api/voice": "{ wav_b64: string }"
+  },
+  "x-auth": "Browser requests must come from the HUD's own origin, a loopback origin or ACTILO_ALLOWED_ORIGINS. When ACTILO_API_TOKEN is set, send Authorization: Bearer <token> or ?token=<token> on /api/* and /ws.",
+  "oneOf": [
+    { "$ref": "#/$defs/ClientMessage" },
+    { "$ref": "#/$defs/Snapshot" },
+    { "$ref": "#/$defs/AgentEventEnvelope" },
+    { "$ref": "#/$defs/UITrigger" }
+  ],
+  "$defs": {
+    "Mode": { "type": "string", "enum": ["drive", "background", "guide", "dry-run"] },
+    "Speed": { "type": "string", "enum": ["fast", "balanced", "deliberate"] },
+    "RunState": { "type": "string", "enum": ["idle", "running", "awaiting_review", "paused", "completed", "stopped", "error"] },
+
+    "ClientMessage": {
+      "description": "Client to engine over /ws.",
+      "type": "object",
+      "required": ["type"],
+      "properties": {
+        "type": { "type": "string", "enum": ["run", "steer", "prefs", "reset", "stop", "confirm", "click", "audio_pcm", "routine_run", "move_window", "minimize_pill"] },
+        "goal": { "type": "string", "description": "run: the task. While a run is active it steers instead." },
+        "note": { "type": "string", "description": "steer: a mid-flight correction." },
+        "mode": { "type": "string", "description": "prefs: a Mode (\"act\" is accepted for drive)." },
+        "speed": { "$ref": "#/$defs/Speed" },
+        "confirm_id": { "type": "string" },
+        "allow": { "type": "boolean" },
+        "x": { "type": "integer", "minimum": 0, "maximum": 1000 },
+        "y": { "type": "integer", "minimum": 0, "maximum": 1000 },
+        "pcm_b64": { "type": "string", "description": "audio_pcm: base64 PCM16 mono for live-audio providers." },
+        "name": { "type": "string", "description": "routine_run: routine name." }
+      },
+      "examples": [
+        { "type": "run", "goal": "Switch to bar chart and put the legend below" },
+        { "type": "prefs", "mode": "dry-run" },
+        { "type": "confirm", "confirm_id": "cfm-3-1797", "allow": false }
+      ]
+    },
+
+    "Snapshot": {
+      "description": "Engine to client over /ws: current state, optionally with a JPEG frame (omit with ?frames=0).",
+      "type": "object",
+      "required": ["type", "state"],
+      "properties": {
+        "type": { "const": "snapshot" },
+        "protocol": { "type": "string" },
+        "state": { "$ref": "#/$defs/RunState" },
+        "mode": { "type": "string" },
+        "speed": { "type": "string" },
+        "provider": { "type": "string" },
+        "model": { "type": "string" },
+        "image": { "type": "string", "description": "base64 JPEG" },
+        "context": { "$ref": "#/$defs/DesktopContext" },
+        "elements": { "type": "array", "items": { "$ref": "#/$defs/Element" } },
+        "overlays": { "type": "array", "items": { "$ref": "#/$defs/OverlayShape" } }
+      }
+    },
+
+    "AgentEventEnvelope": {
+      "type": "object",
+      "required": ["type", "event"],
+      "properties": {
+        "type": { "const": "agent_event" },
+        "event": { "$ref": "#/$defs/AgentEvent" }
+      }
+    },
+
+    "AgentEvent": {
+      "description": "One engine event. Over SSE it is sent without the envelope.",
+      "type": "object",
+      "required": ["ts", "type"],
+      "properties": {
+        "ts": { "type": "string", "format": "date-time" },
+        "type": { "type": "string", "enum": ["state", "caption", "action", "preview", "instant", "companion", "confirm_request", "safety_blocked", "frame", "error", "done"] },
+        "state": { "$ref": "#/$defs/RunState" },
+        "turn": { "type": "integer" },
+        "message": { "type": "string" },
+        "command": { "type": "string", "description": "The DSL line concerned." },
+        "confirm_id": { "type": "string", "description": "confirm_request: answer with a confirm message." },
+        "x": { "type": "integer" },
+        "y": { "type": "integer" },
+        "latency_ms": { "type": "integer" },
+        "meta": { "type": "object" }
+      },
+      "examples": [
+        { "ts": "2026-12-18T10:00:00Z", "type": "preview", "turn": 1, "command": "click_element 6", "message": "Would ask first: Clicking Button \"Send\" requires your approval", "x": 703, "y": 524 },
+        { "ts": "2026-12-18T10:00:01Z", "type": "instant", "turn": 1, "message": "scroll", "meta": { "lines": ["scroll down 5"] } }
+      ]
+    },
+
+    "CompanionState": {
+      "description": "Actilo Lens states, carried in AgentEvent.meta.state when type is companion.",
+      "type": "string",
+      "enum": ["idle", "listening", "thinking", "working", "approval", "dry_run", "guide", "error", "done", "handoff"]
+    },
+
+    "UITrigger": {
+      "type": "object",
+      "required": ["type", "kind"],
+      "properties": { "type": { "const": "ui_trigger" }, "kind": { "type": "string" } }
+    },
+
+    "DesktopContext": {
+      "type": "object",
+      "properties": {
+        "active_window": { "type": "string" },
+        "selected_text": { "type": "string" },
+        "screen_width": { "type": "integer" },
+        "screen_height": { "type": "integer" },
+        "cursor_x": { "type": "integer" },
+        "cursor_y": { "type": "integer" },
+        "driver_name": { "type": "string" }
+      }
+    },
+    "Element": {
+      "type": "object",
+      "required": ["id", "role", "label"],
+      "properties": {
+        "id": { "type": "integer" },
+        "role": { "type": "string" },
+        "label": { "type": "string" },
+        "value": { "type": "string" },
+        "x": { "type": "integer" },
+        "y": { "type": "integer" },
+        "width": { "type": "integer" },
+        "height": { "type": "integer" },
+        "redacted": { "type": "boolean" }
+      }
+    },
+    "OverlayShape": {
+      "type": "object",
+      "required": ["kind"],
+      "properties": {
+        "id": { "type": "string" },
+        "kind": { "type": "string", "enum": ["point", "rect", "circle", "arrow", "label"] },
+        "x": { "type": "integer" }, "y": { "type": "integer" },
+        "x2": { "type": "integer" }, "y2": { "type": "integer" },
+        "radius": { "type": "integer" },
+        "color": { "type": "string" },
+        "text": { "type": "string" }
+      }
+    },
+
+    "RunRequest": { "type": "object", "required": ["goal"], "properties": { "goal": { "type": "string", "minLength": 1 } } },
+    "SteerRequest": { "type": "object", "required": ["note"], "properties": { "note": { "type": "string" } } },
+    "ConfirmRequest": { "type": "object", "required": ["confirm_id", "allow"], "properties": { "confirm_id": { "type": "string" }, "allow": { "type": "boolean" } } },
+    "PreferencesRequest": { "type": "object", "properties": { "mode": { "type": "string" }, "speed": { "$ref": "#/$defs/Speed" } } },
+    "RoutineRunRequest": { "type": "object", "required": ["name"], "properties": { "name": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$" } } },
+    "InstantRequest": { "type": "object", "required": ["text"], "properties": { "text": { "type": "string" } } }
+  }
+}
