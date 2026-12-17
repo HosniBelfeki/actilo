@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Actilo: talk or type, it works on your screen</title>
+  <meta name="description" content="Actilo is an open-source voice and screen agent in one Go binary. Any model, a real safety gate, four modes, routines, MCP, and TypeScript and Python SDKs.">
+  <meta property="og:title" content="Actilo">
+  <meta property="og:description" content="Talk or type. It works on your screen. Open source, any model, one Go binary.">
+  <meta property="og:image" content="assets/actilo-social-card.svg">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="liquid" aria-hidden="true"><i></i><i></i><i></i></div>
+
+  <header class="nav glass">
+    <a class="brand" href="#top"><img src="assets/actilo-mark.svg" width="30" height="30" alt=""><span>actilo</span></a>
+    <nav>
+      <a href="#how">How it works</a>
+      <a href="#modes">Modes</a>
+      <a href="#safety">Safety</a>
+      <a href="companion.html">The Lens</a>
+      <a href="#sdks">SDKs</a>
+      <a href="#install" class="pill-link">Install</a>
+      <a href="https://github.com/HosniBelfeki/actilo" class="pill-link pill-strong">GitHub</a>
+    </nav>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <p class="eyebrow glass">Open source · MIT · One Go binary</p>
+      <h1>Talk or type.<br><span class="grad">It works on your screen.</span></h1>
+      <p class="lede">Actilo sees your screen, hears your request, and acts: it clicks, types and scrolls while you watch, and stops the moment you touch the mouse. Use any model. Keep every risky step behind your approval.</p>
+      <div class="cta">
+        <a class="btn btn-primary" href="#install">Get started</a>
+        <a class="btn btn-glass" href="https://github.com/HosniBelfeki/actilo">Star on GitHub</a>
+      </div>
+      <div class="terminal glass" role="img" aria-label="Example terminal session">
+        <div class="term-bar"><span></span><span></span><span></span><b>actilo</b></div>
+<pre><code><span class="p">$</span> actilo run --mode dry-run "make the chart a bar chart and send it to the team"
+<span class="c">[dry-run]</span> click_element 1   <span class="m">(Would run)</span>
+<span class="c">[dry-run]</span> click_element 6   <span class="m">(Would ask first: Clicking Button "Send" requires your approval)</span>
+Done [completed]: Dry run: Chart switched and sent (nothing was clicked or typed)
+
+<span class="p">$</span> actilo run "scroll down"
+<span class="c">[instant]</span> scroll, no model call
+Done [completed]: Scrolled down</code></pre>
+      </div>
+    </section>
+
+    <section class="strip">
+      <div class="glass stat"><b>8</b><span>model providers</span></div>
+      <div class="glass stat"><b>4</b><span>interaction modes</span></div>
+      <div class="glass stat"><b>1</b><span>static Go binary</span></div>
+      <div class="glass stat"><b>0</b><span>telemetry</span></div>
+    </section>
+
+    <section id="how" class="section">
+      <h2>How it works</h2>
+      <p class="sub">The model writes one command per line. Each line runs as soon as it arrives, so the first click happens while the model is still writing.</p>
+      <div class="flow">
+        <div class="glass step"><span>1</span><h3>See</h3><p>A compressed screenshot on a 0 to 1000 grid, the window title and the accessibility tree, with password fields redacted.</p></div>
+        <div class="glass step"><span>2</span><h3>Plan</h3><p>Your model streams compact commands. Simple requests like "new tab" skip the model entirely.</p></div>
+        <div class="glass step"><span>3</span><h3>Check</h3><p>Every line passes the mode check and the safety gate. A fast decision lane can only add questions, never remove them.</p></div>
+        <div class="glass step"><span>4</span><h3>Act</h3><p>The driver clicks and types, waits for the screen to settle, and looks again. Type a new note at any time to steer.</p></div>
+      </div>
+    </section>
+
+    <section id="modes" class="section">
+      <h2>Four modes, one switch</h2>
+      <div class="grid4">
+        <article class="glass card"><h3>Drive</h3><p>Moves the pointer, clicks and types. Moving your mouse hands control back immediately.</p></article>
+        <article class="glass card"><h3>Background</h3><p>Acts, then puts your pointer back where it was. Pointer-only moves are skipped.</p></article>
+        <article class="glass card"><h3>Guide</h3><p>Points, draws and explains. It never clicks or types.</p></article>
+        <article class="glass card"><h3>Dry run</h3><p>Plans on your real screen and shows where it would act. Nothing changes.</p></article>
+      </div>
+    </section>
+
+    <section id="safety" class="section split">
+      <div>
+        <h2>Safety you can read</h2>
+        <p class="sub">Actilo assumes the screen may try to trick the model. Screen text is marked as untrusted data, and the checks run in code, not in the prompt.</p>
+        <ul class="ticks">
+          <li>Approval for Send, Pay, Delete, Publish and similar controls, in several languages</li>
+          <li>Approval before typing anything that looks like a key, token or card number</li>
+          <li>Blocks <code>file:</code> and <code>javascript:</code> links and asks before installers</li>
+          <li>Egress allowlist: screenshots only go to the model host you configured</li>
+          <li>The HUD refuses cross-site browser requests; an API token is optional</li>
+          <li>Esc twice stops everything. Moving the mouse takes over.</li>
+          <li>Traces redact secrets before they reach disk</li>
+        </ul>
+      </div>
+      <div class="glass confirm-demo" aria-hidden="true">
+        <div class="cd-title">Approval needed</div>
+        <div>Clicking Button "Send" requires your approval</div>
+        <code>click_element 6</code>
+        <div class="cd-actions"><span class="btn btn-primary sm">Allow</span><span class="btn btn-glass sm">Deny</span></div>
+      </div>
+    </section>
+
+    <section id="sdks" class="section">
+      <h2>Build on it</h2>
+      <p class="sub">A documented REST, WebSocket and SSE protocol, an MCP server, and SDKs for TypeScript and Python.</p>
+      <div class="grid3">
+        <article class="glass code-card">
+          <h3>TypeScript</h3>
+<pre><code>import { Actilo } from "@actilo/sdk";
+
+const dive = new Actilo({ baseUrl: "http://127.0.0.1:8080" });
+dive.on("confirm_request", (e) =&gt; dive.confirm(e.confirm_id, false));
+await dive.setPreferences({ mode: "dry-run" });
+const done = await dive.runAndWait("open the quarterly report");</code></pre>
+        </article>
+        <article class="glass code-card">
+          <h3>Python</h3>
+<pre><code>from actilo_sdk import Actilo
+
+dive = Actilo("http://127.0.0.1:8080")
+dive.set_preferences(mode="guide")
+dive.run("where is the export button?")
+for event in dive.events():
+    print(event["type"], event.get("message"))</code></pre>
+        </article>
+        <article class="glass code-card">
+          <h3>MCP</h3>
+<pre><code>{
+  "mcpServers": {
+    "actilo": {
+      "command": "actilo",
+      "args": ["mcp", "--mode", "dry-run"]
+    }
+  }
+}</code></pre>
+        </article>
+      </div>
+    </section>
+
+    <section id="install" class="section">
+      <h2>Install</h2>
+      <div class="grid3">
+        <article class="glass code-card"><h3>Try it in Docker</h3><pre><code>git clone https://github.com/HosniBelfeki/actilo
+cd actilo
+docker compose up --build
+# open http://localhost:8095</code></pre></article>
+        <article class="glass code-card"><h3>Build from source</h3><pre><code>go install github.com/HosniBelfeki/actilo/cmd/actilo@latest
+actilo doctor
+actilo pilot</code></pre></article>
+        <article class="glass code-card"><h3>Pick a model</h3><pre><code>actilo models
+export ANTHROPIC_API_KEY=...
+actilo run --provider anthropic "rename the file to final.pdf"</code></pre></article>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <img src="assets/actilo-mark.svg" width="22" height="22" alt="">
+    <span>Actilo is open source under the MIT License.</span>
+    <a href="https://github.com/HosniBelfeki/actilo/blob/main/SECURITY.md">Security</a>
+    <a href="https://github.com/HosniBelfeki/actilo/blob/main/docs/PROTOCOL.md">Protocol</a>
+  </footer>
+</body>
+</html>

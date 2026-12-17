@@ -1,0 +1,35 @@
+version: 2
+project_name: actilo
+
+builds:
+  - id: actilo
+    main: ./cmd/actilo
+    binary: actilo
+    env: [CGO_ENABLED=0]
+    flags: [-trimpath]
+    ldflags: ["-s -w -X main.version={{ .Version }}"]
+    goos: [linux, windows, darwin]
+    goarch: [amd64, arm64]
+
+  - id: actilo-gui
+    main: ./cmd/actilo
+    binary: actilo-gui
+    env: [CGO_ENABLED=0]
+    flags: [-trimpath]
+    ldflags: ["-s -w -H=windowsgui -X main.version={{ .Version }}"]
+    goos: [windows]
+    goarch: [amd64, arm64]
+
+archives:
+  - formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    files: [LICENSE, README.md, Start-Actilo.bat]
+
+checksum:
+  name_template: SHA256SUMS
+
+changelog:
+  use: github
+  sort: asc
