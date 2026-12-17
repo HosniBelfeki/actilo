@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Actilo</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/pill.css">
+</head>
+<body>
+  <main id="app" class="glass-pill" data-state="idle" data-mode="drive">
+    <div class="row">
+      <button id="orb" class="orb" title="Actilo · drag to move" aria-label="Actilo">
+        <span class="orb-ring" aria-hidden="true"></span>
+        <svg class="orb-g" viewBox="0 0 20 20" aria-hidden="true"><path d="M7 4.5v11l2.6-2.4 1.8 3.7 1.9-.9-1.8-3.6h3.6Z"/></svg>
+      </button>
+
+      <label class="field" id="field">
+        <input id="goal" type="text" autocomplete="off" spellcheck="false" aria-label="What should Actilo do?" placeholder="Ask Actilo">
+        <button id="send" class="send" type="button" aria-label="Run" title="Run (Enter)">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 15V5M5.5 9.5 10 5l4.5 4.5"/></svg>
+        </button>
+      </label>
+
+      <button id="mic" class="lg-btn" aria-label="Microphone" aria-pressed="false" title="Microphone: stays on until you turn it off (Ctrl+Shift+Space)">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="7.25" y="2.75" width="5.5" height="9.5" rx="2.75"/><path d="M4.5 9.5a5.5 5.5 0 0 0 11 0M10 15v2.25"/></svg>
+        <span class="mic-level" aria-hidden="true"></span>
+      </button>
+
+      <button id="model" class="lg-btn" aria-label="Model" aria-haspopup="dialog" aria-expanded="false" title="Model">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.75 11.6 7.4 16.25 9 11.6 10.6 10 15.25 8.4 10.6 3.75 9 8.4 7.4Z"/><path d="M15.5 13.5l.6 1.4 1.4.6-1.4.6-.6 1.4-.6-1.4-1.4-.6 1.4-.6Z"/></svg>
+      </button>
+
+      <button id="mode" class="lg-btn" aria-label="Mode" aria-haspopup="menu" aria-expanded="false" title="Mode">
+        <svg id="mode-icon" viewBox="0 0 20 20" aria-hidden="true"></svg>
+      </button>
+
+      <button id="action" class="lg-btn" aria-label="More" aria-haspopup="menu" aria-expanded="false" title="More">
+        <svg id="action-icon" viewBox="0 0 20 20" aria-hidden="true"></svg>
+      </button>
+    </div>
+    <div id="status" class="status" role="status" aria-live="polite" hidden>
+      <span class="st-dot" aria-hidden="true"></span>
+      <span id="status-text" class="st-text"></span>
+      <span id="status-meta" class="st-meta"></span>
+    </div>
+    <section id="panel" class="panel" hidden></section>
+  </main>
+  <script type="module" src="js/pill/main.js"></script>
+</body>
+</html>

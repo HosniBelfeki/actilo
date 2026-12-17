@@ -1,0 +1,15 @@
+{
+  "name": "actilo-ui",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Actilo desktop and browser UI (pill, Lens, HUD). Compiled into internal/hud/static/js.",
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "check": "tsc -p tsconfig.json --noEmit",
+    "watch": "tsc -p tsconfig.json --watch"
+  },
+  "devDependencies": {
+    "typescript": "^7.1.2"
+  }
+}

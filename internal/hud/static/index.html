@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Actilo</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/lens.css">
+  <link rel="stylesheet" href="css/marks.css">
+  <link rel="stylesheet" href="css/hud.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <img src="mark.svg" alt="" width="28" height="28">
+      <span class="wordmark">Actilo</span>
+      <span class="badge" id="state" data-state="idle">idle</span>
+    </div>
+    <form id="command" class="command" autocomplete="off">
+      <input id="goal" type="text" aria-label="What should Actilo do?" placeholder="Ask Actilo to do something">
+      <button type="button" id="mic" class="icon-btn" title="Talk" aria-label="Talk">
+        <svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 13a3 3 0 0 0 3-3V5a3 3 0 1 0-6 0v5a3 3 0 0 0 3 3Z"/><path d="M15.5 9.5a5.5 5.5 0 0 1-11 0M10 15v2.5"/></svg>
+      </button>
+      <button type="button" id="speak" class="icon-btn" title="Read replies aloud" aria-label="Read replies aloud" aria-pressed="false" hidden>
+        <svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 8v4h3l4 3.5v-11L7 8H4Z"/><path class="wave" d="M13.5 7.5a3.5 3.5 0 0 1 0 5M15.5 5.5a6.4 6.4 0 0 1 0 9"/></svg>
+      </button>
+      <button type="submit" class="btn btn-primary">Run</button>
+      <button type="button" id="stop" class="btn btn-danger" disabled title="Stop (Esc Esc)">Stop</button>
+    </form>
+    <div class="meta">
+      <span class="badge badge-muted" id="provider" title="Model provider">mock</span>
+      <span class="badge badge-muted" id="driver" title="Desktop driver">auto</span>
+    </div>
+  </header>
+
+  <section class="toolbar">
+    <div class="segmented" id="modes" role="radiogroup" aria-label="Mode"></div>
+    <div class="segmented" id="speeds" role="radiogroup" aria-label="Pointer speed"></div>
+    <div class="examples" aria-label="Examples">
+      <span class="examples-label">Try</span>
+      <button class="chip" data-goal="Where is the Bar Chart and Dark Mode control?">Point, no click</button>
+      <button class="chip" data-goal="Switch to bar chart and put the legend below">Bar chart, legend below</button>
+      <button class="chip" data-steer="Actually put the legend on the right">Steer: legend right</button>
+      <button class="chip" data-goal="scroll down">Instant: scroll down</button>
+      <button class="chip chip-warn" data-goal="Send an email update to the team">Send email (asks first)</button>
+    </div>
+  </section>
+
+  <main class="layout">
+    <section class="card stage-card">
+      <div class="stage" id="stage">
+        <img id="screen" alt="Live desktop">
+        <div class="stage-empty" id="stage-empty">Connecting to the Actilo engine…</div>
+      </div>
+      <div id="confirm" class="confirm" role="alertdialog" aria-labelledby="confirm-title" hidden>
+        <div class="confirm-title" id="confirm-title">Approve this step?</div>
+        <div class="confirm-reason" id="confirm-reason"></div>
+        <code class="confirm-cmd" id="confirm-cmd"></code>
+        <div class="confirm-actions">
+          <button class="btn" id="deny">Deny</button>
+          <button class="btn btn-primary" id="allow">Allow</button>
+        </div>
+      </div>
+    </section>
+
+    <aside class="side">
+      <section class="card"><h2>Now</h2><div id="context" class="context muted">Waiting for the engine…</div></section>
+      <section class="card"><h2>Readiness</h2><ul id="readiness" class="list"><li class="muted">Checking…</li></ul></section>
+      <section class="card"><h2>Routines</h2><ul id="routines" class="list"></ul></section>
+      <section class="card"><h2>On screen <span class="sub">passwords hidden</span></h2><ul id="elements" class="list elements"></ul></section>
+      <section class="card grow"><h2>Steps</h2><ul id="timeline" class="list timeline"></ul></section>
+    </aside>
+  </main>
+
+  <script type="module" src="js/hud/main.js"></script>
+</body>
+</html>

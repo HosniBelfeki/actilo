@@ -1,0 +1,368 @@
+/* Actilo pill: clear liquid glass (iOS 26 style), no blur.
+   The window is fully transparent: your apps show through exactly as they
+   are. The page draws the rounded capsule: a light smoke tint, a bright rim
+   lit from the top-left, and thin white line icons with a soft shadow, so it
+   reads on white and dark apps alike. */
+
+:root {
+  --lg-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --lg-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --lg-tint: rgba(22, 24, 34, 0.42);
+  --lg-tint-strong: rgba(18, 20, 30, 0.52);
+  --lg-ink: #ffffff;
+  --lg-ink-2: rgba(255, 255, 255, 0.86);
+  --lg-ink-3: rgba(255, 255, 255, 0.5);
+  --lg-icon-shadow: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.35));
+  --lg-text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  /* the liquid rim: bright where light hits (top-left), soft elsewhere */
+  --lg-rim:
+    inset 1.5px 1.5px 0 -0.5px rgba(255, 255, 255, 0.85),
+    inset -1px -1px 0 -0.5px rgba(255, 255, 255, 0.45),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.22),
+    inset 0 0 18px rgba(255, 255, 255, 0.10);
+  --c: #c5f23a;
+}
+
+html, body {
+  margin: 0;
+  background: transparent;
+  overflow: hidden;
+  user-select: none;
+  font: 14px/1.4 var(--gd-font);
+  color: var(--lg-ink);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ------------------------------------------------------------ the capsule */
+.glass-pill {
+  position: relative;
+  padding: 8px;
+  border-radius: 30px;
+  background:
+    linear-gradient(135deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.04) 38%, rgba(255, 255, 255, 0) 60%, rgba(255, 255, 255, 0.08) 100%),
+    var(--lg-tint);
+  box-shadow: var(--lg-rim);
+  isolation: isolate;
+}
+.glass-pill.has-panel { border-radius: 26px; }
+/* moving light on the rim while a task runs */
+.glass-pill::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  padding: 1.5px;
+  border-radius: inherit;
+  background: conic-gradient(from var(--sweep, 0deg), transparent 0deg, color-mix(in srgb, var(--c) 95%, white) 50deg, rgba(255, 255, 255, 0.9) 80deg, transparent 140deg, transparent 360deg);
+  -webkit-mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  opacity: 0;
+  transition: opacity 0.4s ease;
+  pointer-events: none;
+}
+.glass-pill.is-running::after { opacity: 1; animation: sweep 2.2s linear infinite; }
+@property --sweep { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+@keyframes sweep { to { --sweep: 360deg; } }
+
+/* outside the desktop app, preview the glass over a photo-like backdrop */
+body.standalone {
+  min-height: 100vh;
+  padding: 40px;
+  background:
+    radial-gradient(600px 400px at 20% 30%, #f6d230, transparent 60%),
+    radial-gradient(700px 500px at 80% 60%, #1032c6, transparent 60%),
+    radial-gradient(500px 400px at 50% 100%, #392944, transparent 60%),
+    #0b0b12;
+  box-sizing: border-box;
+}
+body.standalone .glass-pill {
+  max-width: 620px;
+  margin: 0 auto;
+  box-shadow: var(--lg-rim), 0 12px 36px rgba(0, 0, 0, 0.35);
+}
+
+.row { display: flex; align-items: center; gap: 6px; height: 44px; }
+
+/* ------------------------------------------------------------ glass buttons */
+.lg-btn, .orb {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: var(--lg-ink);
+  background: transparent;
+  cursor: pointer;
+  flex: none;
+  transition: transform 0.35s var(--lg-spring), background 0.25s ease, box-shadow 0.25s ease;
+}
+.lg-btn svg, .orb-g {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter: var(--lg-icon-shadow);
+  transition: transform 0.35s var(--lg-spring);
+}
+.lg-btn:hover, .orb:hover {
+  background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.28), rgba(255, 255, 255, 0.08) 70%);
+  box-shadow: inset 1px 1px 0 -0.25px rgba(255, 255, 255, 0.7), inset -1px -1px 0 -0.25px rgba(255, 255, 255, 0.25);
+}
+.lg-btn:active, .orb:active { transform: scale(0.9); }
+.lg-btn:active svg { transform: scale(0.94); }
+.lg-btn[aria-expanded="true"] { background: rgba(255, 255, 255, 0.2); box-shadow: inset 1px 1px 0 -0.25px rgba(255, 255, 255, 0.75); }
+.lg-btn:focus-visible, .orb:focus-visible { outline: none; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.85); }
+
+/* the Actilo orb: its ring shows what Actilo is doing */
+.orb { cursor: grab; }
+.orb:active { cursor: grabbing; }
+.orb-g { stroke-width: 2.2; }
+.orb-ring {
+  position: absolute;
+  inset: 6px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.55);
+  box-shadow: 0 0 0 0 transparent;
+  transition: border-color 0.3s ease, box-shadow 0.3s ease;
+}
+.glass-pill[data-state="listening"] { --c: #22d3ee; }
+.glass-pill[data-state="thinking"] { --c: #c9cdd5; }
+.glass-pill[data-state="working"] { --c: #c5f23a; }
+.glass-pill[data-state="approval"] { --c: #fbbf24; }
+.glass-pill[data-state="dry_run"] { --c: #c4b5fd; }
+.glass-pill[data-state="guide"] { --c: #5eead4; }
+.glass-pill[data-state="error"] { --c: #f87171; }
+.glass-pill[data-state="done"] { --c: #4ade80; }
+.glass-pill:not([data-state="idle"]) .orb-ring {
+  border-color: var(--c);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--c) 70%, transparent), inset 0 0 8px color-mix(in srgb, var(--c) 45%, transparent);
+}
+.glass-pill[data-state="thinking"] .orb-ring,
+.glass-pill[data-state="working"] .orb-ring,
+.glass-pill[data-state="listening"] .orb-ring { animation: breathe 1.4s ease-in-out infinite; }
+@keyframes breathe { 50% { transform: scale(1.1); opacity: 0.7; } }
+
+/* ------------------------------------------------------------ the field */
+.field {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  height: 44px;
+  padding: 0 5px 0 16px;
+  border-radius: 999px;
+  background: rgba(10, 12, 20, 0.16);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.22), inset 0 0 0 1px rgba(255, 255, 255, 0.16), inset 0 -1px 0 rgba(255, 255, 255, 0.2);
+  cursor: text;
+  transition: background 0.25s ease, box-shadow 0.25s ease;
+}
+.field:focus-within { background: rgba(255, 255, 255, 0.16); box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.18), inset 0 0 0 1px rgba(255, 255, 255, 0.4); }
+.field input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font: 500 15px var(--gd-font);
+  color: var(--lg-ink);
+  caret-color: #fff;
+  text-shadow: var(--lg-text-shadow);
+  user-select: text;
+}
+.field input::placeholder { color: var(--lg-ink-3); text-shadow: none; font-weight: 400; }
+/* the field already shows focus (:focus-within); no square ring inside the capsule */
+.field input:focus-visible { box-shadow: none; }
+
+/* ------------------------------------------------------------ status line
+   What Actilo is doing, under the field: never inside your text. */
+.status {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 26px;
+  margin: 6px 6px 0 10px;
+  font: 500 12.5px/1 var(--gd-font);
+  color: var(--lg-ink-2);
+  text-shadow: var(--lg-text-shadow);
+  animation: status-in 0.32s var(--lg-ease);
+}
+.status[hidden] { display: none; }
+.st-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--c);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 28%, transparent), 0 0 10px color-mix(in srgb, var(--c) 80%, transparent);
+}
+.glass-pill[data-state="thinking"] .st-dot,
+.glass-pill[data-state="working"] .st-dot,
+.glass-pill[data-state="listening"] .st-dot { animation: st-pulse 1.2s ease-in-out infinite; }
+.st-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #fff; }
+.st-text.swap { animation: st-swap 0.28s var(--lg-ease); }
+.st-meta { flex: none; font: 500 11.5px/1 var(--gd-mono); color: var(--lg-ink-3); font-variant-numeric: tabular-nums; }
+.glass-pill.is-speaking .st-meta::before { content: "\266A\00a0"; color: #a5f3fc; }
+@keyframes st-pulse { 50% { transform: scale(0.7); opacity: 0.6; } }
+@keyframes st-swap { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+@keyframes status-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+.item.off { opacity: 0.55; }
+
+.send {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 50%;
+  color: #15151f;
+  background: radial-gradient(circle at 35% 30%, #ffffff, rgba(255, 255, 255, 0.82));
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25), inset 0 -1px 0 rgba(0, 0, 0, 0.08);
+  cursor: pointer;
+  opacity: 0;
+  transform: scale(0.6);
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.4s var(--lg-spring);
+}
+.send svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.field.has-text .send { opacity: 1; transform: scale(1); pointer-events: auto; }
+
+/* ------------------------------------------------------------ mic */
+#mic .mic-level {
+  position: absolute;
+  inset: 4px;
+  border-radius: 50%;
+  border: 2px solid #22d3ee;
+  opacity: 0;
+  transform: scale(calc(0.85 + var(--level, 0) * 0.35));
+  transition: transform 0.08s linear, opacity 0.2s ease;
+  pointer-events: none;
+}
+#mic.is-on { background: radial-gradient(circle at 35% 30%, rgba(34, 211, 238, 0.55), rgba(8, 145, 178, 0.35) 75%); box-shadow: inset 1px 1px 0 -0.25px rgba(255, 255, 255, 0.8), 0 0 16px rgba(34, 211, 238, 0.45); }
+#mic.is-on .mic-level { opacity: 0.9; }
+#mic.is-speaking { box-shadow: inset 1px 1px 0 -0.25px rgba(255, 255, 255, 0.8), 0 0 22px rgba(34, 211, 238, 0.75); }
+
+/* stop is the action button while a task runs */
+#action.is-stop { background: radial-gradient(circle at 35% 30%, rgba(248, 113, 113, 0.75), rgba(220, 38, 38, 0.55) 75%); box-shadow: inset 1px 1px 0 -0.25px rgba(255, 255, 255, 0.8), 0 0 14px rgba(248, 113, 113, 0.45); }
+.glass-pill[data-mode="dry-run"] #mode { color: #ddd6fe; }
+.glass-pill[data-mode="guide"] #mode { color: #99f6e4; }
+
+/* ------------------------------------------------------------ panels */
+.panel {
+  margin-top: 8px;
+  padding: 6px;
+  border-radius: 20px;
+  background: var(--lg-tint-strong);
+  box-shadow: inset 1px 1px 0 -0.25px rgba(255, 255, 255, 0.45), inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+  animation: rise 0.4s var(--lg-spring);
+  text-shadow: var(--lg-text-shadow);
+}
+.panel[hidden] { display: none; }
+@keyframes rise { from { opacity: 0; transform: translateY(-8px) scale(0.98); } to { opacity: 1; transform: none; } }
+
+.title { padding: 6px 10px 2px; font: 600 13px var(--gd-font-display); color: var(--lg-ink); display: flex; justify-content: space-between; gap: 12px; }
+.title small { font-weight: 500; color: var(--lg-ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+  color: var(--lg-ink);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+.item:hover { background: rgba(255, 255, 255, 0.12); }
+.item[aria-checked="true"], .item[aria-selected="true"] { background: rgba(255, 255, 255, 0.18); box-shadow: inset 1px 1px 0 -0.25px rgba(255, 255, 255, 0.5); }
+.item svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; flex: none; filter: var(--lg-icon-shadow); }
+.item .t { display: grid; gap: 1px; min-width: 0; flex: 1; }
+.item .t b { font-weight: 600; font-size: 13.5px; }
+.item .t span { font-size: 12px; color: var(--lg-ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.item.danger { color: #fecaca; }
+.item .tag { font-size: 10.5px; font-weight: 600; padding: 2px 7px; border-radius: 999px; background: rgba(94, 234, 212, 0.25); color: #ccfbf1; flex: none; }
+
+.chips { display: flex; gap: 6px; overflow-x: auto; padding: 6px 6px 4px; scrollbar-width: none; }
+.chips::-webkit-scrollbar { display: none; }
+.chip {
+  height: 30px;
+  padding: 0 13px;
+  border: 0;
+  border-radius: 999px;
+  font: 600 12px var(--gd-font);
+  color: var(--lg-ink-2);
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+  white-space: nowrap;
+  cursor: pointer;
+  flex: none;
+  transition: transform 0.3s var(--lg-spring), background 0.2s ease, color 0.2s ease;
+}
+.chip:hover { color: #fff; transform: translateY(-1px); }
+.chip[aria-selected="true"] { color: #15151f; background: radial-gradient(circle at 35% 30%, #fff, rgba(255, 255, 255, 0.82)); text-shadow: none; }
+.chip.dim { opacity: 0.55; }
+
+.search {
+  display: block;
+  width: calc(100% - 12px);
+  margin: 4px 6px;
+  height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  font: 13.5px var(--gd-font);
+  color: #fff;
+  background: rgba(255, 255, 255, 0.10);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.2), inset 0 0 0 1px rgba(255, 255, 255, 0.16);
+  outline: none;
+  user-select: text;
+  box-sizing: border-box;
+}
+.search::placeholder { color: var(--lg-ink-3); }
+.search:focus { box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.2), inset 0 0 0 1px rgba(255, 255, 255, 0.45); }
+.list { max-height: 240px; overflow-y: auto; padding: 2px; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.3) transparent; }
+.note { padding: 6px 12px 8px; font-size: 12px; color: var(--lg-ink-2); }
+.note.warn { color: #fde68a; }
+
+/* approval */
+.ask { display: grid; gap: 6px; padding: 10px 12px 12px; }
+.ask-head { display: flex; align-items: center; gap: 10px; font: 600 14px var(--gd-font-display); }
+.ask-head svg { width: 22px; height: 22px; fill: none; stroke: #fbbf24; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 8px rgba(251, 191, 36, 0.6)); }
+.ask p { margin: 0; font-size: 13px; color: var(--lg-ink-2); user-select: text; }
+.ask code { justify-self: start; max-width: 100%; padding: 3px 10px; border-radius: 999px; font: 12px var(--gd-mono); color: #fff; background: rgba(255, 255, 255, 0.12); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
+.btn {
+  height: 36px;
+  min-width: 96px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 999px;
+  font: 600 13.5px var(--gd-font);
+  color: #fff;
+  background: rgba(255, 255, 255, 0.12);
+  box-shadow: inset 1px 1px 0 -0.25px rgba(255, 255, 255, 0.6), inset 0 0 0 1px rgba(255, 255, 255, 0.16);
+  text-shadow: var(--lg-text-shadow);
+  cursor: pointer;
+  transition: transform 0.3s var(--lg-spring), background 0.2s ease;
+}
+.btn:hover { background: rgba(255, 255, 255, 0.2); transform: translateY(-1px); }
+.btn:active { transform: scale(0.95); }
+.btn.primary { color: #15151f; background: radial-gradient(circle at 35% 30%, #fff, rgba(255, 255, 255, 0.85)); text-shadow: none; box-shadow: 0 3px 10px rgba(0, 0, 0, 0.25); }
+.timer { height: 3px; margin: 8px 2px 0; border-radius: 3px; background: rgba(255, 255, 255, 0.15); overflow: hidden; }
+.timer i { display: block; height: 100%; background: #fbbf24; transform-origin: left; animation: drain linear forwards; }
+@keyframes drain { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
