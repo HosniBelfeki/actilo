@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>The Actilo Lens: companion states</title>
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="assets/lens.css">
+  <style>
+    .sheet { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; }
+    .state-card { overflow: hidden; padding: 0; }
+    .mini { position: relative; height: 140px; border-bottom: 1px solid var(--gd-stroke); background: linear-gradient(160deg, #fbfbfd, #eef0f5); }
+    .mini.dark { background: linear-gradient(160deg, #2a2f3a, #1b1f27); }
+    .meta { padding: 12px 14px 14px; }
+    .meta h3 { margin: 0 0 4px; font: 600 15px var(--gd-font-display); display: flex; align-items: center; gap: 8px; }
+    .meta h3 i { width: 8px; height: 8px; border-radius: 50%; }
+    .meta p { margin: 0; color: var(--gd-text-2); font-size: 13px; line-height: 1.45; }
+    .meta code { display: inline-block; margin-top: 6px; color: var(--gd-text-3); font-size: 11.5px; }
+    .anatomy { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; align-items: center; }
+    .anatomy-stage { position: relative; height: 220px; overflow: hidden; }
+    .anatomy ol { margin: 0; padding-left: 20px; color: var(--gd-text-2); }
+    .anatomy li { margin: 8px 0; }
+    .anatomy li b { color: var(--gd-text-1); }
+    .demo { position: relative; height: 380px; overflow: hidden; border-radius: var(--gd-r-xl); background: linear-gradient(160deg, #e9edf4, #dde3ec); box-shadow: inset 0 0 0 1px var(--gd-stroke); }
+    .demo .win { position: absolute; border-radius: 10px; background: #fff; box-shadow: 0 8px 28px rgba(20, 30, 60, 0.12), 0 0 0 1px rgba(20, 30, 60, 0.06); }
+    .demo .btn-fake { position: absolute; padding: 8px 14px; border-radius: 6px; font: 600 13px var(--gd-font); color: #fff; }
+    .demo .field { position: absolute; height: 32px; border-radius: 6px; border: 1px solid #d5dbe5; background: #f8fafc; }
+    .demo-controls { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+    .demo-controls button { cursor: pointer; }
+    .contrast { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .contrast .mini { height: 120px; border-radius: var(--gd-r-l); border: 0; box-shadow: inset 0 0 0 1px var(--gd-stroke); }
+    @media (max-width: 1100px) { .sheet { grid-template-columns: repeat(2, 1fr); } .anatomy, .contrast { grid-template-columns: 1fr; } }
+    @media (max-width: 560px) { .sheet { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <header class="nav glass">
+    <a class="brand" href="index.html"><img src="assets/actilo-mark.svg" width="28" height="28" alt=""><span>actilo</span></a>
+    <nav><a href="index.html">Home</a><a href="#states">States</a><a href="#demo" class="pill-link pill-strong">Live demo</a></nav>
+  </header>
+
+  <main>
+    <section class="hero" style="padding-bottom: 8px">
+      <p class="eyebrow glass">Design · Companion</p>
+      <h1>The Actilo <span class="grad">Lens</span></h1>
+      <p class="lede">A precise reticle marks the exact point Actilo acts on. A small light lens floats beside it and shows the state, and a caption says what is happening in plain words. It never covers what it points at, and it reads on bright and dark windows alike.</p>
+    </section>
+
+    <section class="section">
+      <div class="anatomy">
+        <div class="glass anatomy-stage" id="anatomy"></div>
+        <ol>
+          <li><b>Reticle.</b> The exact click point, with corner brackets while acting or waiting for you.</li>
+          <li><b>Tether.</b> Joins the point to the lens, so the lens sits aside and never hides the target.</li>
+          <li><b>Lens.</b> White glass with a state-colored rim. The rim also shows progress: a sweep while planning, a draining ring while waiting for approval.</li>
+          <li><b>Caption.</b> Plain words, at most 42 characters, and the Esc Esc stop hint. Typed text is never shown.</li>
+        </ol>
+      </div>
+    </section>
+
+    <section id="states" class="section">
+      <h2>Ten states</h2>
+      <p class="sub">The engine sends the same states to every surface: the desktop Lens layer, the pill, the dashboard and the SDKs (<code>companion</code> events).</p>
+      <div class="sheet" id="sheet"></div>
+    </section>
+
+    <section class="section">
+      <h2>Bright or dark windows</h2>
+      <p class="sub">White glass, a thin colored rim and a soft shadow keep the Lens readable on any app.</p>
+      <div class="contrast">
+        <div class="mini" id="on-light"></div>
+        <div class="mini dark" id="on-dark"></div>
+      </div>
+    </section>
+
+    <section id="demo" class="section">
+      <h2>Live demo</h2>
+      <p class="sub">A scripted run: listen, plan, act, ask before sending, finish. Then the same task as a dry run.</p>
+      <div class="demo" id="demo-stage">
+        <div class="win" style="left:6%;top:8%;width:56%;height:80%"></div>
+        <div class="field" style="left:10%;top:22%;width:46%"></div>
+        <div class="field" style="left:10%;top:36%;width:46%;height:120px"></div>
+        <div class="btn-fake" style="left:10%;top:76%;background:#4f46e5">Attach</div>
+        <div class="btn-fake" style="left:47%;top:76%;background:#16a34a">Send</div>
+        <div class="win" style="left:66%;top:8%;width:28%;height:80%"></div>
+        <div class="btn-fake" style="left:70%;top:18%;background:#0e9fc0">Export</div>
+      </div>
+      <div class="demo-controls">
+        <button class="btn btn-primary sm" id="play">Play the run</button>
+        <button class="btn btn-glass sm" id="play-dry">Play as dry run</button>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer"><img src="assets/actilo-mark.svg" width="20" height="20" alt=""><span>Actilo Lens · MIT License</span></footer>
+
+  <script type="module">
+    import { Lens } from "./assets/lens.js";
+
+    const STATES = [
+      ["idle", "", "Idle", "Rests beside your pointer, breathing slowly.", "var(--gd-idle)"],
+      ["listening", "Listening", "Listening", "Level bars follow your voice.", "var(--gd-listening)"],
+      ["thinking", "Planning", "Thinking", "A light sweep runs around the rim.", "var(--gd-thinking)"],
+      ["working", "Clicking “Send”", "Working", "Brackets lock on; the lens leaves a short wake.", "var(--gd-working)"],
+      ["approval", "Needs your OK · Send", "Needs your OK", "Amber ring drains with the countdown.", "var(--gd-approval)"],
+      ["dry_run", "Would click “Send”", "Dry run", "Dashed rim and reticle. Nothing is clicked.", "var(--gd-dry)"],
+      ["guide", "Here: Export button", "Guide", "Points and explains. Never acts.", "var(--gd-guide)"],
+      ["error", "Couldn't find “Search”", "Error", "One short pop and plain words.", "var(--gd-error)"],
+      ["done", "Done", "Done", "The check draws in, then it rests.", "var(--gd-done)"],
+      ["handoff", "You have control", "Your turn", "You moved the mouse: it steps aside.", "var(--gd-handoff)"],
+    ];
+
+    // Gallery lenses keep their state (no automatic return to idle).
+    const freeze = (lens) => {
+      const set = lens.setState.bind(lens);
+      lens.setState = (s, c) => { set(s, c); lens.clearTimers?.(); };
+      return lens;
+    };
+
+    const sheet = document.getElementById("sheet");
+    for (const [state, caption, name, desc, color] of STATES) {
+      const card = document.createElement("article");
+      card.className = "glass state-card";
+      const mini = document.createElement("div");
+      mini.className = "mini";
+      const meta = document.createElement("div");
+      meta.className = "meta";
+      const h3 = document.createElement("h3");
+      const dot = document.createElement("i");
+      dot.style.background = color;
+      h3.append(dot, name);
+      const p = document.createElement("p");
+      p.textContent = desc;
+      const code = document.createElement("code");
+      code.textContent = state;
+      meta.append(h3, p, code);
+      card.append(mini, meta);
+      sheet.append(card);
+      const lens = freeze(new Lens(mini, { x: 0.13, y: 0.22, compact: true }));
+      lens.setState(state, caption);
+      if (state === "approval") { lens.countdown(6000); setInterval(() => lens.countdown(6000), 6000); }
+      if (state === "done" || state === "error") setInterval(() => lens.setState(state, caption), 3200);
+    }
+
+    freeze(new Lens(document.getElementById("anatomy"), { x: 0.3, y: 0.36 })).setState("working", "Clicking “Export”");
+    freeze(new Lens(document.getElementById("on-light"), { x: 0.2, y: 0.3 })).setState("approval", "Needs your OK · Send");
+    freeze(new Lens(document.getElementById("on-dark"), { x: 0.2, y: 0.3 })).setState("approval", "Needs your OK · Send");
+
+    const demo = new Lens(document.getElementById("demo-stage"), { x: 0.5, y: 0.5 });
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    let busy = false;
+    async function play(dry) {
+      if (busy) return;
+      busy = true;
+      const act = dry ? "dry_run" : "working";
+      const w = (s) => (dry ? s.replace(/^Clicking/, "Would click").replace(/^Typing/, "Would type") : s);
+      demo.setState("listening", "Listening"); await wait(1400);
+      demo.setState("thinking", "Planning"); await wait(1200);
+      demo.setState(act, w("Clicking “To”")); demo.moveTo(0.3, 0.26); await wait(700); if (!dry) demo.press(); await wait(450);
+      demo.setState(act, w("Typing")); demo.moveTo(0.3, 0.45); await wait(1000);
+      demo.setState(act, w("Clicking “Attach”")); demo.moveTo(0.14, 0.8); await wait(700); if (!dry) demo.press(); await wait(500);
+      demo.moveTo(0.51, 0.8); await wait(500);
+      if (dry) { demo.setState("dry_run", "Would ask first · Send"); await wait(1500); }
+      else {
+        demo.setState("approval", "Needs your OK · Send"); demo.countdown(2600); await wait(2200);
+        demo.setState("working", "Clicking “Send”"); demo.press(); await wait(650);
+      }
+      demo.setState("done", dry ? "Dry run finished" : "Sent"); await wait(2800);
+      busy = false;
+    }
+    document.getElementById("play").addEventListener("click", () => play(false));
+    document.getElementById("play-dry").addEventListener("click", () => play(true));
+    setTimeout(() => play(false), 600);
+  </script>
+</body>
+</html>

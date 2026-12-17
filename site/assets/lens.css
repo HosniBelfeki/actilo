@@ -1,0 +1,229 @@
+/* Actilo Lens, light edition. Reads on bright and dark windows alike:
+   white glass, a thin state-colored rim, a soft shadow. */
+
+.gl {
+  --c: var(--gd-idle);
+  --gl-progress: 1;
+  position: absolute;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  z-index: 20;
+  transition: left 0.45s var(--gd-ease), top 0.45s var(--gd-ease), opacity 0.25s ease;
+  font-family: var(--gd-font);
+}
+.gl[data-state="listening"] { --c: var(--gd-listening); }
+.gl[data-state="thinking"] { --c: var(--gd-thinking); }
+.gl[data-state="working"] { --c: var(--gd-working); }
+.gl[data-state="approval"] { --c: var(--gd-approval); }
+.gl[data-state="dry_run"] { --c: var(--gd-dry); }
+.gl[data-state="guide"] { --c: var(--gd-guide); }
+.gl[data-state="error"] { --c: var(--gd-error); }
+.gl[data-state="done"] { --c: var(--gd-done); }
+.gl[data-state="handoff"] { --c: var(--gd-handoff); }
+.gl-hide-idle[data-state="idle"] { opacity: 0; }
+
+/* reticle: the exact point */
+.gl-reticle {
+  position: absolute;
+  left: -9px;
+  top: -9px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid var(--c);
+  background: rgba(255, 255, 255, 0.35);
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9), 0 2px 8px rgba(16, 24, 40, 0.25);
+  transition: border-color 0.25s ease, transform 0.3s var(--gd-ease);
+}
+.gl-reticle::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 4px;
+  height: 4px;
+  margin: -2px 0 0 -2px;
+  border-radius: 50%;
+  background: var(--c);
+}
+.gl-corner {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border: 2px solid var(--c);
+  opacity: 0;
+  transition: opacity 0.2s ease, transform 0.35s var(--gd-ease);
+  filter: drop-shadow(0 0 1px rgba(255, 255, 255, 0.9));
+}
+.gl-corner.tl { left: -9px; top: -9px; border-right: 0; border-bottom: 0; transform: translate(-5px, -5px); }
+.gl-corner.tr { right: -9px; top: -9px; border-left: 0; border-bottom: 0; transform: translate(5px, -5px); }
+.gl-corner.bl { left: -9px; bottom: -9px; border-right: 0; border-top: 0; transform: translate(-5px, 5px); }
+.gl-corner.br { right: -9px; bottom: -9px; border-left: 0; border-top: 0; transform: translate(5px, 5px); }
+.gl[data-state="working"] .gl-corner,
+.gl[data-state="approval"] .gl-corner { opacity: 1; transform: none; }
+
+/* tether */
+.gl-tether {
+  position: absolute;
+  left: 6px;
+  top: 6px;
+  width: 15px;
+  height: 2px;
+  border-radius: 2px;
+  transform-origin: 0 50%;
+  transform: rotate(45deg);
+  background: var(--c);
+  opacity: 0.55;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.7);
+}
+
+/* lens: light glass with a colored rim */
+.gl-lens {
+  position: absolute;
+  left: 15px;
+  top: 15px;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: var(--c);
+  /* a liquid glass bead: bright specular top, clear middle, tinted base */
+  background:
+    radial-gradient(70% 45% at 40% 18%, rgba(255, 255, 255, 0.98), rgba(255, 255, 255, 0) 70%),
+    radial-gradient(90% 60% at 50% 100%, color-mix(in srgb, var(--c) 22%, transparent), transparent 70%),
+    rgba(255, 255, 255, 0.78);
+  -webkit-backdrop-filter: blur(6px) saturate(180%);
+  backdrop-filter: blur(6px) saturate(180%);
+  box-shadow:
+    inset 0 1px 0 #fff,
+    inset 0 -2px 4px color-mix(in srgb, var(--c) 18%, transparent),
+    0 0 0 1px rgba(16, 24, 40, 0.06),
+    0 6px 18px rgba(16, 24, 40, 0.18),
+    0 0 16px color-mix(in srgb, var(--c) 30%, transparent);
+  transition: transform 0.35s var(--gd-ease), opacity 0.25s ease;
+}
+.gl-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  padding: 2px;
+  background: var(--c);
+  -webkit-mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+.gl-glyph {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  position: relative;
+}
+.gl[data-state="thinking"] .gl-glyph circle { stroke-width: 2.6; animation: gl-dot 1.2s ease-in-out infinite; }
+.gl[data-state="thinking"] .gl-glyph circle:nth-child(2) { animation-delay: 0.15s; }
+.gl[data-state="thinking"] .gl-glyph circle:nth-child(3) { animation-delay: 0.3s; }
+@keyframes gl-dot { 50% { opacity: 0.25; } }
+
+/* state motion */
+.gl[data-state="idle"] .gl-lens { animation: gl-breathe 4.5s ease-in-out infinite; }
+@keyframes gl-breathe { 50% { transform: scale(1.05); } }
+
+.gl[data-state="listening"] .gl-glyph path { animation: gl-level 0.9s ease-in-out infinite alternate; transform-origin: 50% 50%; }
+@keyframes gl-level { from { transform: scaleY(0.6); } to { transform: scaleY(1); } }
+
+.gl[data-state="thinking"] .gl-ring {
+  background: conic-gradient(from var(--gl-sweep, 0deg), transparent 0 52%, var(--c) 80%, transparent 100%);
+  animation: gl-sweep 1.3s linear infinite;
+}
+@property --gl-sweep { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+@keyframes gl-sweep { to { --gl-sweep: 360deg; } }
+
+.gl[data-state="approval"] .gl-ring {
+  background: conic-gradient(var(--c) calc(var(--gl-progress) * 360deg), rgba(217, 119, 6, 0.18) 0);
+}
+.gl[data-state="approval"] .gl-reticle { animation: gl-attention 1.6s ease-in-out infinite; }
+@keyframes gl-attention { 50% { box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9), 0 0 0 7px rgba(217, 119, 6, 0.22), 0 2px 8px rgba(16, 24, 40, 0.25); } }
+
+.gl[data-state="dry_run"] .gl-ring { background: repeating-conic-gradient(var(--c) 0 20deg, transparent 20deg 32deg); }
+.gl[data-state="dry_run"] .gl-reticle { border-style: dashed; }
+.gl[data-state="dry_run"] .gl-lens { opacity: 0.92; }
+
+.gl[data-state="error"] .gl-lens { animation: gl-pop 0.5s var(--gd-ease) 1; }
+@keyframes gl-pop { 0% { transform: scale(1.18); } 100% { transform: none; } }
+
+.gl[data-state="done"] .gl-glyph path { stroke-dasharray: 16; stroke-dashoffset: 16; animation: gl-draw 0.4s 0.08s ease-out forwards; }
+@keyframes gl-draw { to { stroke-dashoffset: 0; } }
+
+.gl[data-state="handoff"] .gl-lens { transform: translate(8px, 8px) scale(0.9); opacity: 0.85; }
+.gl[data-state="handoff"] .gl-reticle { opacity: 0.4; }
+
+/* caption: plain words */
+.gl-caption {
+  position: absolute;
+  left: 55px;
+  top: 19px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  padding: 0 5px 0 10px;
+  border-radius: var(--gd-r-m);
+  white-space: nowrap;
+  font: 600 12.5px/1 var(--gd-font);
+  color: var(--gd-text-1);
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.97), rgba(255, 255, 255, 0.88));
+  -webkit-backdrop-filter: blur(12px) saturate(180%);
+  backdrop-filter: blur(12px) saturate(180%);
+  box-shadow: inset 0 1px 0 #fff, 0 0 0 1px rgba(16, 24, 40, 0.07), 0 8px 22px rgba(16, 24, 40, 0.16), 0 1px 2px rgba(16, 24, 40, 0.08);
+  opacity: 0;
+  transform: translateX(-4px);
+  transition: opacity 0.2s ease, transform 0.35s var(--gd-spring);
+}
+.gl-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--c); flex: none; }
+.gl-caption kbd { font-size: 10px; padding: 3px 5px; }
+.gl-has-caption .gl-caption { opacity: 1; transform: none; }
+
+/* edge awareness */
+.gl-flip-x .gl-lens { left: -47px; }
+.gl-flip-x .gl-tether { left: -6px; transform: rotate(135deg); }
+.gl-flip-x .gl-caption { left: auto; right: 55px; flex-direction: row-reverse; padding: 0 10px 0 5px; transform: translateX(4px); }
+.gl-flip-x.gl-has-caption .gl-caption { transform: none; }
+.gl-flip-y .gl-lens { top: -47px; }
+.gl-flip-y .gl-tether { top: -6px; transform: rotate(-45deg); }
+.gl-flip-x.gl-flip-y .gl-tether { transform: rotate(-135deg); }
+.gl-flip-y .gl-caption { top: -43px; }
+
+/* compact: caption under the lens, no key hint */
+.gl-compact .gl-caption { left: 6px; top: 56px; height: 24px; font-size: 12px; padding-right: 10px; }
+.gl-compact .gl-caption kbd { display: none; }
+
+/* wake and press ripple */
+.gl-wake {
+  position: absolute;
+  height: 2px;
+  transform-origin: 0 50%;
+  pointer-events: none;
+  border-radius: 2px;
+  background: repeating-linear-gradient(90deg, var(--gd-working) 0 6px, transparent 6px 11px);
+  opacity: 0.7;
+  animation: gl-fade 0.9s ease-out forwards;
+  z-index: 19;
+}
+.gl-wake[data-state="dry_run"] { background: repeating-linear-gradient(90deg, var(--gd-dry) 0 6px, transparent 6px 11px); }
+@keyframes gl-fade { to { opacity: 0; } }
+.gl-ripple {
+  position: absolute;
+  left: -14px;
+  top: -14px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 2px solid var(--c);
+  animation: gl-ripple 0.55s ease-out forwards;
+}
+@keyframes gl-ripple { to { transform: scale(2.1); opacity: 0; } }
