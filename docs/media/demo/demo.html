@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Actilo demo scene</title>
+<!-- The app's own styles, so the demo shows the real pill and Lens. -->
+<link rel="stylesheet" href="../../../internal/hud/static/css/tokens.css">
+<link rel="stylesheet" href="../../../internal/hud/static/css/pill.css">
+<link rel="stylesheet" href="../../../internal/hud/static/css/lens.css">
+<style>
+/* Frame-by-frame rendering: time is set from script, never from the clock. */
+*, *::before, *::after { transition: none !important; animation-play-state: paused !important; animation-delay: calc(var(--t, 0) * -1s) !important; }
+html, body { margin: 0; width: 1280px; height: 720px; overflow: hidden; user-select: none; }
+body {
+  position: relative;
+  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  background:
+    radial-gradient(700px 480px at 18% 12%, rgba(197, 242, 58, 0.16), transparent 60%),
+    radial-gradient(800px 560px at 92% 88%, rgba(20, 184, 166, 0.2), transparent 60%),
+    linear-gradient(160deg, #23272f 0%, #12151a 60%, #0b0d11 100%);
+}
+
+/* the sample app */
+.win { position: absolute; left: 170px; top: 150px; width: 940px; height: 530px; border-radius: 12px; background: #fff; overflow: hidden; box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.06); }
+.titlebar { height: 38px; display: flex; align-items: center; padding: 0 16px; background: #f3f4f6; border-bottom: 1px solid #e5e7eb; font-size: 13px; color: #374151; }
+.titlebar .ttl { flex: 1; text-align: center; font-weight: 600; }
+.caps { display: flex; gap: 18px; color: #6b7280; }
+.caps i { width: 11px; height: 11px; display: block; border: 1.4px solid currentColor; border-radius: 2px; }
+.caps i:first-child { height: 0; border-width: 1.4px 0 0; margin-top: 5px; }
+.menubar { height: 34px; display: flex; align-items: center; gap: 4px; padding: 0 10px; border-bottom: 1px solid #eef0f3; font-size: 14px; color: #111827; }
+.menubar span { padding: 6px 10px; border-radius: 6px; }
+.menubar span.on { background: #e8edff; }
+.doc { position: absolute; left: 0; right: 0; top: 72px; bottom: 0; background: #eef0f4; display: grid; place-items: start center; padding-top: 24px; }
+.page { width: 620px; height: 420px; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); padding: 40px 48px; box-sizing: border-box; }
+.page h2 { margin: 0 0 6px; font: 700 26px "Segoe UI", sans-serif; color: #111827; }
+.page .sub { font-size: 13px; color: #6b7280; margin-bottom: 22px; }
+.line { height: 9px; border-radius: 5px; background: #e5e7eb; margin: 0 0 12px; }
+.chart { display: flex; align-items: flex-end; gap: 14px; height: 120px; margin-top: 22px; padding-left: 6px; border-left: 2px solid #e5e7eb; border-bottom: 2px solid #e5e7eb; }
+.chart b { width: 46px; border-radius: 6px 6px 0 0; background: #93c5fd; }
+.chart b:nth-child(4) { background: #2563eb; }
+
+.menu { position: absolute; left: 180px; top: 218px; width: 220px; padding: 6px; border-radius: 10px; background: #fff; box-shadow: 0 12px 36px rgba(0, 0, 0, 0.22), 0 0 0 1px rgba(0, 0, 0, 0.06); font-size: 14px; color: #111827; display: none; }
+.menu div { padding: 9px 12px; border-radius: 6px; }
+.menu div.on { background: #e8edff; }
+.menu hr { border: 0; border-top: 1px solid #eef0f3; margin: 4px 6px; }
+
+.dialog { position: absolute; left: 450px; top: 300px; width: 380px; padding: 22px 24px; border-radius: 12px; background: #fff; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.3), 0 0 0 1px rgba(0, 0, 0, 0.06); font-size: 14px; color: #111827; display: none; }
+.dialog h3 { margin: 0 0 14px; font-size: 17px; }
+.dialog label { display: block; font-size: 12px; color: #6b7280; margin-bottom: 6px; }
+.dialog .input { height: 36px; border: 1px solid #d1d5db; border-radius: 8px; display: flex; align-items: center; padding: 0 12px; margin-bottom: 12px; }
+.dialog .row { display: flex; justify-content: flex-end; gap: 10px; margin-top: 8px; }
+.dialog .btn2 { height: 36px; padding: 0 18px; border-radius: 8px; display: grid; place-items: center; border: 1px solid #d1d5db; }
+.dialog .btn2.primary { background: #2563eb; color: #fff; border-color: #2563eb; font-weight: 600; }
+
+.toast { position: absolute; right: 196px; bottom: 66px; display: none; align-items: center; gap: 10px; height: 44px; padding: 0 16px; border-radius: 10px; background: #111827; color: #fff; font-size: 14px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35); }
+.toast svg { width: 18px; height: 18px; fill: none; stroke: #4ade80; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+
+/* the pill sits at the top center, like on the desktop */
+.pillwrap { position: absolute; left: 50%; top: 26px; width: 600px; transform: translateX(-50%); z-index: 30; }
+.pillwrap .glass-pill { box-shadow: var(--lg-rim), 0 14px 40px rgba(0, 0, 0, 0.45); }
+
+/* the Lens layer and click ripples */
+#stage { position: absolute; inset: 0; z-index: 25; pointer-events: none; }
+.ripple { position: absolute; width: 0; height: 0; z-index: 26; }
+.ripple i { position: absolute; left: -22px; top: -22px; width: 44px; height: 44px; border-radius: 50%; border: 2.5px solid #4d7c0f; box-sizing: border-box; }
+
+#veil { position: absolute; inset: 0; background: #0b0d11; opacity: 0; z-index: 50; }
+</style>
+</head>
+<body>
+<div class="win">
+  <div class="titlebar"><span style="width: 80px"></span><span class="ttl">Q4 Report — Editor</span><span class="caps"><i></i><i></i><i></i></span></div>
+  <div class="menubar"><span id="m-file">File</span><span>Edit</span><span>View</span><span>Insert</span><span>Help</span></div>
+  <div class="doc"><div class="page">
+    <h2>Quarterly report</h2>
+    <div class="sub">Q4 · Sales and operations</div>
+    <div class="line" style="width: 96%"></div><div class="line" style="width: 88%"></div><div class="line" style="width: 92%"></div><div class="line" style="width: 64%"></div>
+    <div class="chart"><b style="height: 46%"></b><b style="height: 62%"></b><b style="height: 54%"></b><b style="height: 88%"></b><b style="height: 70%"></b></div>
+  </div></div>
+</div>
+
+<div class="menu" id="menu">
+  <div>New</div><div>Open…</div><div>Save</div><hr><div id="m-export">Export as PDF…</div><div>Print…</div>
+</div>
+
+<div class="dialog" id="dialog">
+  <h3>Export as PDF</h3>
+  <label>File name</label><div class="input">Q4-Report.pdf</div>
+  <label>Folder</label><div class="input" style="color: #374151">Documents</div>
+  <div class="row"><span class="btn2">Cancel</span><span class="btn2 primary" id="d-export">Export</span></div>
+</div>
+
+<div class="toast" id="toast"><svg viewBox="0 0 20 20"><path d="m5 10.5 3.2 3.2L15 7"/></svg>Saved Q4-Report.pdf to Documents</div>
+
+<div class="pillwrap">
+  <main id="app" class="glass-pill" data-state="idle" data-mode="drive">
+    <div class="row">
+      <span id="orb" class="orb">
+        <span class="orb-ring"></span><span class="orb-spin"></span><span class="orb-ripple" id="orb-ripple"></span>
+        <svg class="orb-cursor" id="orb-cursor" viewBox="0 0 20 20"><path d="M7 4.5v11l2.6-2.4 1.8 3.7 1.9-.9-1.8-3.6h3.6Z"/></svg>
+        <span class="orb-wave"><i></i><i></i><i></i><i></i></span>
+        <svg class="orb-check" viewBox="0 0 20 20"><path id="check-path" d="m5.5 10.4 3 3 6-6.6"/></svg>
+        <svg class="orb-alert" viewBox="0 0 20 20"><path d="M10 5.5v5.2"/><circle cx="10" cy="14.2" r=".5"/></svg>
+      </span>
+      <label class="field" id="field"><input id="goal" type="text" placeholder="Ask Actilo"><span class="send" style="display: grid"><svg viewBox="0 0 20 20"><path d="M10 15V5M5.5 9.5 10 5l4.5 4.5"/></svg></span></label>
+      <span class="lg-btn" style="display: grid"><svg viewBox="0 0 20 20"><rect x="7.25" y="2.75" width="5.5" height="9.5" rx="2.75"/><path d="M4.5 9.5a5.5 5.5 0 0 0 11 0M10 15v2.25"/></svg></span>
+      <span class="lg-btn" id="action" style="display: grid"><svg id="action-icon" viewBox="0 0 20 20"><circle cx="5" cy="10" r=".9"/><circle cx="10" cy="10" r=".9"/><circle cx="15" cy="10" r=".9"/></svg></span>
+    </div>
+    <div id="status" class="status" hidden>
+      <span class="st-dot"></span><span id="status-text" class="st-text"></span><span id="status-meta" class="st-meta"></span>
+      <span class="st-progress"><i></i></span>
+    </div>
+  </main>
+</div>
+
+<div id="stage">
+  <div class="gl" id="lens" data-state="idle">
+    <div class="gl-reticle"><i class="gl-corner tl"></i><i class="gl-corner tr"></i><i class="gl-corner bl"></i><i class="gl-corner br"></i></div>
+    <div class="gl-tether"></div>
+    <div class="gl-lens"><div class="gl-ring"></div><svg class="gl-glyph" viewBox="0 0 20 20"><path d="M5.5 4.5 15 9.5l-4.2 1.1-1.6 4.2-3.7-10.3Z"/></svg></div>
+    <div class="gl-caption"><span class="gl-dot"></span><span class="gl-text" id="lens-text"></span><kbd>Esc Esc</kbd></div>
+  </div>
+</div>
+<div class="ripple" id="ripple"><i></i></div>
+<div id="veil"></div>
+
+<script>
+// The whole demo is a function of time t (seconds), so every frame is exact.
+const GOAL = "Export the report as PDF";
+const $ = (id) => document.getElementById(id);
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const ease = (p) => 1 - Math.pow(1 - clamp(p), 3);
+const lerp = (a, b, p) => a + (b - a) * p;
+
+const P = { center: [640, 440], file: [212, 205], exp: [272, 366], btn: [785, 500] };
+const CLICKS = [[4.6, P.file], [5.95, P.exp], [7.25, P.btn]];
+const STOP = '<rect x="6" y="6" width="8" height="8" rx="2"/>';
+const MORE = '<circle cx="5" cy="10" r=".9"/><circle cx="10" cy="10" r=".9"/><circle cx="15" cy="10" r=".9"/>';
+
+function scene(t) {
+  const loopT = t >= 11.3 ? t - 12 : t;  // after the veil, show the start again
+  return loopT;
+}
+
+window.render = function (t) {
+  document.documentElement.style.setProperty("--t", t.toFixed(3));
+  const s = scene(t);
+  const app = $("app");
+  const input = $("goal");
+
+  // pill state and words
+  let state = "idle", text = "", step = 0;
+  if (s >= 2.6 && s < 3.8) { state = "thinking"; text = "Planning: " + GOAL; }
+  else if (s >= 3.8 && s < 5.95) { state = "working"; text = "Opening the File menu"; step = 1; }
+  else if (s >= 5.95 && s < 6.5) { state = "working"; text = "Clicking “Export as PDF…”"; step = 2; }
+  else if (s >= 6.5 && s < 7.7) { state = "working"; text = "Clicking “Export”"; step = 3; }
+  else if (s >= 7.7) { state = "done"; text = "Done. Saved Q4-Report.pdf to Documents"; step = 3; }
+  const running = state === "thinking" || state === "working";
+  app.dataset.state = state;
+  app.classList.toggle("is-running", running);
+  $("action").classList.toggle("is-stop", running);
+  $("action-icon").innerHTML = running ? STOP : MORE;
+
+  const typed = s < 1 ? 0 : Math.floor(clamp((s - 1) / 1.5) * GOAL.length);
+  input.value = s < 2.6 ? GOAL.slice(0, typed) : "";
+  input.placeholder = running ? "Type to steer, or say stop" : "Ask Actilo";
+  $("field").classList.toggle("has-text", s >= 1 && s < 2.6);
+
+  $("status").hidden = state === "idle";
+  $("status-text").textContent = text;
+  const secs = Math.max(0, Math.floor(s - 2.6));
+  $("status-meta").textContent = running ? (step ? `Step ${step} · 0:0${secs}` : `0:0${secs}`) : "";
+
+  // the orb's tap and ripple after each click
+  let since = 99;
+  for (const [ct] of CLICKS) if (s >= ct) since = s - ct;
+  const tap = since < 0.5 ? Math.sin((since / 0.5) * Math.PI) : 0;
+  $("orb-cursor").style.transform = `translate(${1 + tap * 1.5}px, ${1 + tap * 1.5}px) scale(${1 - tap * 0.18})`;
+  const rp = since < 0.7 ? since / 0.7 : 1;
+  $("orb-ripple").style.cssText = `opacity: ${since < 0.7 ? 0.9 * (1 - rp) : 0}; transform: scale(${0.85 + rp * 0.9}); animation: none`;
+  const check = $("check-path");
+  check.style.animation = "none";
+  check.style.strokeDashoffset = state === "done" ? String(16 * (1 - ease((s - 7.75) / 0.45))) : "16";
+
+  // the sample app
+  $("m-file").classList.toggle("on", s >= 4.6 && s < 6.1);
+  $("menu").style.display = s >= 4.65 && s < 6.1 ? "block" : "none";
+  $("m-export").classList.toggle("on", s >= 5.5 && s < 6.1);
+  $("dialog").style.display = s >= 6.15 && s < 7.45 ? "block" : "none";
+  $("d-export").style.filter = s >= 7.25 && s < 7.45 ? "brightness(0.85)" : "none";
+  const toastP = ease((s - 7.6) / 0.3);
+  $("toast").style.cssText = s >= 7.6 ? `display: flex; opacity: ${toastP}; transform: translateY(${(1 - toastP) * 10}px)` : "display: none";
+
+  // the Lens: glides to each target, its caption says what it is doing
+  const lens = $("lens");
+  let pos = P.center, lstate = "idle", ltext = "";
+  if (s >= 3.8 && s < 8.6) {
+    if (s < 4.6) pos = lerpPt(P.center, P.file, ease((s - 3.8) / 0.65));
+    else if (s < 5.2) pos = P.file;
+    else if (s < 5.95) pos = lerpPt(P.file, P.exp, ease((s - 5.2) / 0.6));
+    else if (s < 6.5) pos = P.exp;
+    else if (s < 7.25) pos = lerpPt(P.exp, P.btn, ease((s - 6.5) / 0.6));
+    else pos = P.btn;
+    lstate = state === "done" ? "done" : "working";
+    ltext = state === "done" ? "Done" : text;
+  }
+  lens.dataset.state = lstate;
+  lens.style.left = pos[0] + "px";
+  lens.style.top = pos[1] + "px";
+  lens.style.opacity = s >= 3.8 && s < 8.6 ? String(s > 8.2 ? 1 - (s - 8.2) / 0.4 : 1) : "0";
+  lens.classList.toggle("gl-has-caption", ltext !== "");
+  lens.classList.toggle("gl-flip-x", pos[0] > 900);
+  $("lens-text").textContent = ltext;
+
+  // a click ripple on the page at each click
+  let cs = 99, cpos = P.file;
+  for (const [ct, cp] of CLICKS) if (s >= ct) { cs = s - ct; cpos = cp; }
+  const rip = $("ripple");
+  rip.style.left = cpos[0] + "px";
+  rip.style.top = cpos[1] + "px";
+  rip.style.opacity = cs < 0.6 ? String(1 - cs / 0.6) : "0";
+  rip.firstElementChild.style.transform = `scale(${0.4 + Math.min(cs, 0.6) * 1.6})`;
+
+  // the loop: a short dip, then the start again
+  const v = t < 10.8 ? 0 : t < 11.3 ? (t - 10.8) / 0.5 : t < 11.8 ? 1 - (t - 11.3) / 0.5 : 0;
+  $("veil").style.opacity = String(clamp(v));
+
+  return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(true))));
+};
+
+function lerpPt(a, b, p) { return [lerp(a[0], b[0], p), lerp(a[1], b[1], p)]; }
+render(0);
+</script>
+</body>
+</html>
