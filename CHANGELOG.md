@@ -55,5 +55,9 @@ The first version. Work started on 14 December 2026.
 - Egress allowlist: Actilo only contacts the model and speech hosts you configured.
 - The dashboard API refuses cross-site browser requests and supports `ACTILO_API_TOKEN`. Traces redact secrets and are written with owner-only permissions.
 
+### Install
+- Windows setup programs (x64 and ARM64) with Start menu shortcuts, an optional PATH entry and a clean uninstall; a universal macOS app in a disk image; `.deb` and `.rpm` packages with a menu entry; portable archives for every platform. SHA-256 checksums for every download and a software bill of materials for each archive.
+- Installed apps read `~/.actilo/.env`, created from a commented template on first launch. `actilo settings` opens it.
+
 ### Settings
 - Every setting uses the `ACTILO_` prefix and can live in a `.env` file next to the binary or in the working folder. See `.env.example`.
