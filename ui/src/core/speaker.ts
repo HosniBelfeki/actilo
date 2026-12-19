@@ -1,5 +1,5 @@
 // Spoken replies. The engine reads text aloud through the speech server set
-// in ACTILO_TTS_URL (Phonon by default) at POST /api/speak; this plays it.
+// in ACTILO_TTS_URL (the local Kokoro voice from `actilo voice`, or any OpenAI-compatible server) at POST /api/speak; this plays it.
 // A newer message cuts off an older one, so Actilo never talks over itself.
 
 import type { Engine } from "./engine.ts";
@@ -54,7 +54,12 @@ export class Speaker {
     return this.status;
   }
 
-  /** Read text aloud if speech is on. Repeats within 4 s are ignored. */
+  /**
+   * Read text aloud if speech is on. Repeats within 4 s are ignored.
+   * Long replies are spoken sentence by sentence: the first sentence plays
+   * as soon as it is ready while the next one is synthesized, so a local
+   * CPU voice starts talking almost at once.
+   */
   async say(text: string): Promise<void> {
     const clean = text.trim();
     if (!clean || !this.enabled || !this.available) return;
@@ -65,26 +70,51 @@ export class Speaker {
 
     const ctrl = new AbortController();
     this.ctrl = ctrl;
+    const parts = splitSentences(clean);
+    let next = this.fetchAudio(parts[0] ?? clean, ctrl.signal);
+    for (let i = 0; i < parts.length; i++) {
+      const blob = await next;
+      if (!blob || ctrl.signal.aborted) break;
+      if (i + 1 < parts.length) next = this.fetchAudio(parts[i + 1] ?? "", ctrl.signal);
+      if (!(await this.play(blob, ctrl.signal))) break;
+    }
+    if (this.ctrl === ctrl) this.stop();
+  }
+
+  private async fetchAudio(text: string, signal: AbortSignal): Promise<Blob | undefined> {
     const headers: Record<string, string> = { "Content-Type": "application/json" };
     if (this.engine.token) headers.Authorization = `Bearer ${this.engine.token}`;
     try {
-      const res = await fetch("/api/speak", { method: "POST", headers, body: JSON.stringify({ text: clean }), signal: ctrl.signal });
+      const res = await fetch("/api/speak", { method: "POST", headers, body: JSON.stringify({ text }), signal });
       if (!res.ok) {
         if (res.status === 502 || res.status === 503) void this.refresh();
-        return;
+        return undefined;
       }
-      const blob = await res.blob();
-      if (ctrl.signal.aborted) return;
+      return await res.blob();
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** Plays one clip; resolves true when it ends, false on error or stop. */
+  private play(blob: Blob, signal: AbortSignal): Promise<boolean> {
+    return new Promise((resolve) => {
+      if (signal.aborted) return resolve(false);
+      if (this.url) URL.revokeObjectURL(this.url);
       this.url = URL.createObjectURL(blob);
       const audio = new Audio(this.url);
       this.audio = audio;
+      const done = (ok: boolean) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(ok);
+      };
+      const onAbort = () => done(false);
+      signal.addEventListener("abort", onAbort);
       audio.addEventListener("playing", () => this.onSpeaking(true));
-      audio.addEventListener("ended", () => this.stop());
-      audio.addEventListener("error", () => this.stop());
-      await audio.play();
-    } catch {
-      this.stop();
-    }
+      audio.addEventListener("ended", () => done(true));
+      audio.addEventListener("error", () => done(false));
+      audio.play().catch(() => done(false));
+    });
   }
 
   stop(): void {
@@ -100,4 +130,30 @@ export class Speaker {
       this.url = "";
     }
   }
+}
+
+/**
+ * Splits a reply into sentence-sized parts for streaming speech. Very short
+ * sentences are joined to the next one, and there are at most six parts.
+ */
+export function splitSentences(text: string): string[] {
+  const raw = text.match(/[^.!?…؟]+(?:[.!?…؟]+["')\]]*|$)\s*/g) ?? [text];
+  const parts: string[] = [];
+  let buf = "";
+  for (const r of raw) {
+    buf += r;
+    if (buf.trim().length >= 40) {
+      parts.push(buf.trim());
+      buf = "";
+    }
+  }
+  if (buf.trim()) {
+    if (parts.length && buf.trim().length < 20) parts[parts.length - 1] += " " + buf.trim();
+    else parts.push(buf.trim());
+  }
+  while (parts.length > 6) {
+    const last = parts.pop() ?? "";
+    parts[parts.length - 1] += " " + last;
+  }
+  return parts.length ? parts : [text];
 }
