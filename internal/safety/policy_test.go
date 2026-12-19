@@ -125,3 +125,35 @@ func TestTypedPowerShellDestructionNeedsConfirm(t *testing.T) {
 		t.Errorf("plain text needs no confirmation, got %+v", d)
 	}
 }
+
+func TestMacOSRules(t *testing.T) {
+	p := DefaultPolicy(false)
+	for _, target := range []string{"Terminal", "iTerm.app", "Script Editor", "/Applications/Utilities/Terminal.app", "Disk Utility"} {
+		if d := p.Evaluate(dsl.Command{Kind: dsl.CmdOpen, Text: target}, nil); !d.NeedsConfirm {
+			t.Errorf("open %q: want confirmation, got %+v", target, d)
+		}
+	}
+	for _, target := range []string{"~/Downloads/fix.scpt", "cleanup.workflow", "installer.pkg"} {
+		if d := p.Evaluate(dsl.Command{Kind: dsl.CmdOpen, Text: target}, nil); !d.NeedsConfirm {
+			t.Errorf("open %q: want confirmation, got %+v", target, d)
+		}
+	}
+	for _, target := range []string{"Calculator", "Safari", "Notes"} {
+		if d := p.Evaluate(dsl.Command{Kind: dsl.CmdOpen, Text: target}, nil); d.NeedsConfirm || d.Blocked {
+			t.Errorf("open %q: want allowed, got %+v", target, d)
+		}
+	}
+	for _, keys := range []string{"cmd+shift+delete", "Shift+Command+Backspace", "cmd+option+shift+delete", "option+cmd+esc", "command+q"} {
+		if d := p.Evaluate(dsl.Command{Kind: dsl.CmdPress, Keys: keys}, nil); !d.NeedsConfirm && !d.Blocked {
+			t.Errorf("press %q: want a gate, got %+v", keys, d)
+		}
+	}
+	if d := p.Evaluate(dsl.Command{Kind: dsl.CmdPress, Keys: "cmd+c"}, nil); d.NeedsConfirm || d.Blocked {
+		t.Errorf("press cmd+c: want allowed, got %+v", d)
+	}
+	for _, text := range []string{"diskutil eraseDisk APFS X disk2", "sudo csrutil disable", `osascript -e 'do shell script "x"'`} {
+		if d := p.Evaluate(dsl.Command{Kind: dsl.CmdType, Text: text}, nil); !d.NeedsConfirm && !d.Blocked {
+			t.Errorf("type %q: want a gate, got %+v", text, d)
+		}
+	}
+}

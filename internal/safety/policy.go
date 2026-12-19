@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/url"
 	"regexp"
+	"sort"
 	"strings"
 
 	"github.com/HosniBelfeki/actilo/internal/dsl"
@@ -28,13 +29,19 @@ var (
 	// destructiveShellRe is a tripwire for typed shell text, not the real guard:
 	// opening a shell already needs approval (see shellApps), so this only has
 	// to catch the common destructive forms typed into a shell that is open.
-	destructiveShellRe = regexp.MustCompile(`(?i)\b(rm\s+-(rf|fr|r)\b|mkfs|dd\s+if=|format\s+[a-z]:|format-volume|clear-disk|diskpart|del\s+/[sqf]|rmdir\s+/s|rd\s+/s|remove-item\b[^\n]*-recurse|reg\s+delete|vssadmin|bcdedit|cipher\s+/w|shutdown|reboot|poweroff|stop-computer|restart-computer|chmod\s+(-r\s+)?777|curl\s+[^|]+\|\s*(ba)?sh|wget\s+[^|]+\|\s*(ba)?sh|irm\s+[^|]+\|\s*iex|iwr\s+[^|]+\|\s*iex|powershell(\.exe)?\s+[^\n]*-e(nc|ncodedcommand)?\s|invoke-expression|iex\s*\(|set-executionpolicy)`)
+	destructiveShellRe = regexp.MustCompile(`(?i)\b(rm\s+-(rf|fr|r)\b|mkfs|dd\s+if=|format\s+[a-z]:|format-volume|clear-disk|diskpart|del\s+/[sqf]|rmdir\s+/s|rd\s+/s|remove-item\b[^\n]*-recurse|reg\s+delete|vssadmin|bcdedit|cipher\s+/w|shutdown|reboot|poweroff|stop-computer|restart-computer|chmod\s+(-r\s+)?777|curl\s+[^|]+\|\s*(ba)?sh|wget\s+[^|]+\|\s*(ba)?sh|irm\s+[^|]+\|\s*iex|iwr\s+[^|]+\|\s*iex|powershell(\.exe)?\s+[^\n]*-e(nc|ncodedcommand)?\s|invoke-expression|iex\s*\(|set-executionpolicy|diskutil\s+(erase\w*|zerodisk|secureerase|partitiondisk|apfs\s+delete\w*)|csrutil\s+disable|spctl\s+--master-disable|tmutil\s+delete|nvram\s|osascript\s+-e\s[^\n]*do\s+shell\s+script)`)
 	dangerousComboMap  = map[string]string{
 		"shift+delete": "Permanent file deletion shortcut",
 		"alt+f4":       "Force-close active window",
 		"ctrl+alt+del": "System security interrupt",
 		"cmd+q":        "Quit active macOS application",
 		"super+q":      "Quit active application",
+		// macOS: Empty Trash, with and without the warning, and Force Quit.
+		"shift+cmd+delete":        "Empty the macOS Trash",
+		"shift+cmd+backspace":     "Empty the macOS Trash",
+		"alt+shift+cmd+delete":    "Empty the macOS Trash without asking",
+		"alt+shift+cmd+backspace": "Empty the macOS Trash without asking",
+		"alt+cmd+escape":          "Open macOS Force Quit",
 	}
 	riskyControlKeywords = []string{
 		"send", "submit", "pay", "purchase", "buy", "checkout", "order",
@@ -49,6 +56,7 @@ var (
 		".exe", ".com", ".scr", ".msi", ".msix", ".appx", ".bat", ".cmd", ".ps1", ".psm1",
 		".vbs", ".vbe", ".js", ".jse", ".wsf", ".wsh", ".hta", ".lnk", ".url", ".msc", ".cpl",
 		".reg", ".jar", ".appref-ms", ".sh", ".command", ".appimage", ".dmg", ".pkg", ".deb", ".rpm",
+		".scpt", ".scptd", ".applescript", ".workflow", ".mpkg", ".terminal", ".tool",
 	}
 
 	// shellApps are programs that can run arbitrary commands or change the
@@ -63,6 +71,10 @@ var (
 		"wscript": true, "cscript": true, "rundll32": true, "regsvr32": true, "msiexec": true,
 		"certutil": true, "bitsadmin": true, "schtasks": true, "task scheduler": true,
 		"gpedit": true, "group policy": true, "mmc": true, "diskpart": true,
+		// macOS
+		"iterm": true, "iterm2": true, "warp": true, "ghostty": true, "alacritty": true, "kitty": true,
+		"script editor": true, "osascript": true, "automator": true, "disk utility": true,
+		"keychain access": true, "directory utility": true,
 	}
 )
 
@@ -228,10 +240,26 @@ func WrapUntrustedText(source, content string) string {
 	return fmt.Sprintf("[[UNTRUSTED_SCREEN_DATA source=%q]]\n%s\n[[/UNTRUSTED_SCREEN_DATA]]", source, cleaned)
 }
 
+// chordModifierOrder fixes the order of modifiers in a normalized chord, so
+// "cmd+shift+delete" and "shift+command+delete" match the same table entry.
+var chordModifierOrder = map[string]int{"ctrl": 1, "alt": 2, "shift": 3, "cmd": 4, "super": 5}
+
+var chordAliases = map[string]string{
+	"control": "ctrl", "option": "alt", "opt": "alt", "command": "cmd", "meta": "cmd",
+	"win": "super", "esc": "escape",
+}
+
 func normalizeChord(s string) string {
 	parts := strings.Split(strings.ToLower(strings.TrimSpace(s)), "+")
 	for i := range parts {
 		parts[i] = strings.TrimSpace(parts[i])
+		if a, ok := chordAliases[parts[i]]; ok {
+			parts[i] = a
+		}
+	}
+	if len(parts) > 2 {
+		mods := parts[:len(parts)-1]
+		sort.SliceStable(mods, func(i, j int) bool { return chordModifierOrder[mods[i]] < chordModifierOrder[mods[j]] })
 	}
 	return strings.Join(parts, "+")
 }
@@ -268,5 +296,6 @@ func appBaseName(lower string) string {
 		lower = lower[i+1:]
 	}
 	lower = strings.Trim(lower, `"' `)
+	lower = strings.TrimSuffix(lower, ".app")
 	return strings.TrimSuffix(lower, ".exe")
 }
