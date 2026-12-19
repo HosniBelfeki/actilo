@@ -411,7 +411,21 @@ engine.on("done", (ev) => {
             void speaker.say(msg);
     }
 });
-engine.on("action", () => { steps += 1; renderMeta(); });
+engine.on("action", (ev) => {
+    steps += 1;
+    renderMeta();
+    // A click is visible at a glance: the orb's cursor taps and a ripple goes out.
+    if (/^(click|doubleclick|rightclick|click_element|drag)/.test(ev.command ?? ""))
+        tap();
+});
+let tapTimer = 0;
+function tap() {
+    app.classList.remove("tap");
+    void app.offsetWidth; // restart the animation for back-to-back clicks
+    app.classList.add("tap");
+    clearTimeout(tapTimer);
+    tapTimer = window.setTimeout(() => app.classList.remove("tap"), 720);
+}
 engine.on("model", (ev) => showModel(String(ev.meta?.provider ?? current.provider), ev.message ?? ""));
 engine.on("ui_trigger", (kind) => {
     if (kind === "toggle_listen") {
@@ -493,7 +507,11 @@ async function toggleVoice() {
     micBtn.setAttribute("aria-pressed", "true");
     setState("listening", "Listening… tap the mic to stop");
     await voice.start({
-        onLevel: (l) => micBtn.style.setProperty("--level", l.toFixed(2)),
+        onLevel: (l) => {
+            const v = l.toFixed(2);
+            micBtn.style.setProperty("--level", v);
+            app.style.setProperty("--level", v); // the orb's voice bars follow your voice
+        },
         onSpeaking: (on) => micBtn.classList.toggle("is-speaking", on),
         onTranscript: (text, final) => {
             if (!final) {
@@ -526,6 +544,7 @@ async function toggleVoice() {
             micBtn.classList.remove("is-on", "is-speaking");
             micBtn.setAttribute("aria-pressed", "false");
             micBtn.style.removeProperty("--level");
+            app.style.removeProperty("--level");
             if (err)
                 setState("error", err);
             else if (app.dataset.state === "listening")
