@@ -21,6 +21,8 @@ The first version. Work started on 14 December 2026.
 - DeepSeek V4.1 sometimes answers in its own tool-call markup (`<｜DSML｜ invoke ...>`); the commands inside are read and the wrapper lines ignored.
 
 ### Voice
+- `actilo voice`: a local voice on the CPU for Windows, macOS and Linux. Kokoro-82M (int8, 88 MiB, Apache 2.0) behind the OpenAI speech API on 127.0.0.1:8880, run with uv. The model is downloaded once and checked against a pinned SHA-256. The server only answers loopback host names and refuses a public address unless `--allow-remote`.
+- Replies are spoken sentence by sentence: the next sentence is synthesized while the current one plays.
 - Spoken replies with Phonon, an on-device text-to-speech model that runs on the CPU (`docker compose --profile voice up -d tts`). Answers, approvals and errors are read aloud; secrets are masked first. Any OpenAI-compatible speech server works (`ACTILO_TTS_URL`, `ACTILO_TTS_VOICE`). `POST /api/speak`, `GET /api/speech`.
 - Optional speech-to-text for the microphone (`ACTILO_STT_URL`): a spoken sentence is transcribed and handled like typed text, so voice works with models that cannot hear audio.
 

@@ -28,7 +28,7 @@ An open-source voice and screen agent in one Go binary. Any model, four modes, a
 <p align="center">
   <a href="docs/media/actilo-launch.mp4"><img src="docs/media/actilo-launch-poster.jpg" width="560" alt="Play the 52-second video: a real Actilo session on Windows 11. You ask by voice, Actilo works in Calculator and answers 441, then a 15 percent tip of 13.35."></a>
   <br>
-  <sub><a href="docs/media/actilo-launch.mp4">Watch a real session (52 s)</a> · recorded on Windows 11 with Gemini 3.8 Flash</sub>
+  <sub><a href="docs/media/actilo-launch.mp4">Watch a real session (52 s)</a> · Actilo's voice runs locally on the CPU</sub>
 </p>
 
 <p align="center">
@@ -130,20 +130,17 @@ Set it with `--mode`, `ACTILO_MODE`, the HUD switch, or `setPreferences({ mode }
 
 ## Voice
 
-Actilo can read its answers aloud with [Phonon](https://huggingface.co/gradium/phonon-31m-en), a small text-to-speech model that runs on your CPU. Nothing leaves your machine.
+Actilo talks back with a local voice that runs on your CPU, on Windows, macOS and Linux: [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (int8, 88 MiB, Apache 2.0), through [kokoro-onnx](https://github.com/thewh1teagle/kokoro-onnx). No account, no API key, and nothing leaves your machine. The voice you hear from Actilo in the video above is this model.
 
 ```bash
-docker compose --profile voice up -d tts      # speech server on 127.0.0.1:8880
+actilo voice                    # speech server on 127.0.0.1:8880, first run downloads the model once
 ```
 
-Then set `ACTILO_TTS_URL=http://127.0.0.1:8880/v1` (already in `.env.example`) and restart Actilo. Pick a voice with `ACTILO_TTS_VOICE` (list them at `http://127.0.0.1:8880/v1/audio/voices`), and turn speech on or off from the pill's **More** menu.
+It needs [uv](https://docs.astral.sh/uv/) (`winget install astral-sh.uv` on Windows, `brew install uv` on macOS), which installs the server's Python dependencies in an isolated environment. The model is checked against a pinned SHA-256 before it is used. Then set `ACTILO_TTS_URL=http://127.0.0.1:8880/v1` (already in `.env.example`) and start Pilot. Replies are spoken sentence by sentence, so Actilo starts talking while the rest is still being synthesized. Turn speech on or off from the pill's **More** menu.
 
-| Model | License | Notes |
-| --- | --- | --- |
-| `hf://gradium/phonon-31m-en` (default) | Apache 2.0 | No account needed |
-| `hf://gradium/phonon-40m-en` | CC BY-NC 4.0, no commercial use | Gated: accept the terms on Hugging Face, set `HF_TOKEN` |
+Pick a voice with `actilo voice --voice NAME` or `ACTILO_TTS_VOICE`: `af_heart` (default), `af_bella`, `am_michael`, `bf_emma`, `bm_george`, `ff_siwis` (French) and [more](https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md). OpenAI names such as `alloy` or `onyx` map to Kokoro voices.
 
-Set `PHONON_MODEL` to switch. Any OpenAI-compatible speech server works the same way.
+Any OpenAI-compatible speech server works the same way. The Docker sandbox also ships [Phonon](https://huggingface.co/gradium/phonon-31m-en) (`docker compose --profile voice up -d tts`, Apache 2.0 for `phonon-31m-en`).
 
 **Microphone.** Without speech-to-text, the microphone sends audio to the planner model, which must accept audio (Gemini Live, for example). To talk to any model, point `ACTILO_STT_URL` at an OpenAI-compatible `/audio/transcriptions` server.
 
