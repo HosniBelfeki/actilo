@@ -6,22 +6,37 @@ body {
   margin: 0;
   color: var(--gd-text-1);
   font: 16px/1.6 var(--gd-font);
-  background: var(--gd-liquid-bg);
-  background-attachment: fixed;
+  background: var(--gd-canvas);
   -webkit-font-smoothing: antialiased;
+}
+/* The soft background sits on its own fixed layer, so scrolling never repaints it
+   (background-attachment: fixed repainted the whole page on every scroll step). */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: var(--gd-liquid-bg);
+  pointer-events: none;
+  transform: translateZ(0);
 }
 a { color: inherit; }
 code { font-family: var(--gd-mono); font-size: 0.9em; }
 
 .liquid { display: none; }
 
+/* Cards look like glass without a live blur: a blur behind each of the 28 cards
+   was recomputed while scrolling. Only the sticky nav keeps a real blur. */
 .glass {
   position: relative;
-  background: var(--gd-glass);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0.76));
   border-radius: 22px;
   box-shadow: var(--gd-glass-edge);
-  -webkit-backdrop-filter: var(--gd-glass-blur);
-  backdrop-filter: var(--gd-glass-blur);
+}
+.nav.glass {
+  background: rgba(255, 255, 255, 0.72);
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
+  backdrop-filter: blur(14px) saturate(160%);
 }
 
 /* nav */
@@ -81,7 +96,7 @@ pre { margin: 0; padding: 16px 18px; overflow-x: auto; font: 13.5px/1.7 var(--gd
 .stat span { color: var(--gd-text-2); font-size: 14px; }
 
 /* sections */
-.section { padding: 64px 0 8px; }
+.section { padding: 64px 0 8px; content-visibility: auto; contain-intrinsic-size: auto 640px; }
 h2 { margin: 0 0 8px; font: 700 clamp(26px, 3.6vw, 38px)/1.15 var(--gd-font-display); letter-spacing: -0.02em; }
 .sub { max-width: 700px; color: var(--gd-text-2); margin: 0 0 24px; }
 .flow, .grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
@@ -116,3 +131,12 @@ h2 { margin: 0 0 8px; font: 700 clamp(26px, 3.6vw, 38px)/1.15 var(--gd-font-disp
 @media (max-width: 560px) {
   .flow, .grid4, .grid3, .strip { grid-template-columns: 1fr; }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+}
+
+/* download cards */
+.dl { display: block; text-decoration: none; transition: transform 0.15s ease, box-shadow 0.15s ease; }
+.dl:hover { transform: translateY(-2px); box-shadow: var(--gd-glass-edge), var(--gd-shadow-2); }
+.dl span { display: inline-block; margin-top: 14px; padding: 4px 10px; border-radius: 999px; font-size: 13px; font-weight: 600; color: var(--gd-text-1); background: var(--gd-accent-soft); }

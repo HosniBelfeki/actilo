@@ -46,7 +46,7 @@
         <a class="btn btn-glass" href="https://github.com/HosniBelfeki/actilo">Star on GitHub</a>
       </div>
       <figure class="demo">
-        <video controls playsinline preload="metadata" poster="media/actilo-launch-poster.jpg" aria-label="A real Actilo session on Windows 11: you ask out loud, Actilo opens Calculator and answers 441, then a 15 percent tip of 13.35.">
+        <video controls playsinline preload="none" poster="media/actilo-launch-poster.jpg" aria-label="A real Actilo session on Windows 11: you ask out loud, Actilo opens Calculator and answers 441, then a 15 percent tip of 13.35.">
           <source src="media/actilo-launch.mp4" type="video/mp4">
         </video>
         <figcaption>A real session on Windows 11. Turn the sound on.</figcaption>
@@ -164,7 +164,14 @@ for event in actilo.events():
 
     <section id="install" class="section">
       <h2>Install</h2>
-      <div class="grid3">
+      <p class="sub">A 5 MB installer on Windows, a 10 MB app on macOS, a 4 MB package on Linux. One Go binary, no Python or Electron runtime.</p>
+      <div class="grid4 downloads">
+        <a class="glass card dl" href="https://github.com/HosniBelfeki/actilo/releases/latest"><h3>Windows</h3><p>Setup for Windows 10 and 11, x64 and ARM. No admin rights needed.</p><span>Actilo-Setup.exe · 5 MB</span></a>
+        <a class="glass card dl" href="https://github.com/HosniBelfeki/actilo/releases/latest"><h3>macOS</h3><p>One app for Apple silicon and Intel, macOS 13 or later.</p><span>Actilo.dmg · 10 MB</span></a>
+        <a class="glass card dl" href="https://github.com/HosniBelfeki/actilo/releases/latest"><h3>Linux</h3><p>Packages for Ubuntu, Debian, Fedora and RHEL, x64 and ARM.</p><span>.deb / .rpm · 4 MB</span></a>
+        <a class="glass card dl" href="https://github.com/HosniBelfeki/actilo/releases/latest"><h3>Portable</h3><p>Archives for every system, with checksums and an SBOM.</p><span>.zip / .tar.gz</span></a>
+      </div>
+      <div class="grid3" style="margin-top: 12px">
         <article class="glass code-card"><h3>Try it in Docker</h3><pre><code>git clone https://github.com/HosniBelfeki/actilo
 cd actilo
 docker compose up --build
