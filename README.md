@@ -20,9 +20,9 @@ An open-source voice and screen agent in one Go binary. Any model, four modes, a
 </p>
 
 <p align="center">
-  <img src="docs/media/actilo-demo.gif" width="800" alt="Actilo exports a report as PDF: the request is typed into the pill, the orb spins while it plans, the Lens opens the File menu, clicks Export as PDF and then Export, and the pill ends on a lime check with a Saved toast.">
+  <img src="docs/media/actilo-demo.gif" width="860" alt="Actilo in 23 seconds: a real session on Windows where you ask for 18 percent of 2,450 and a 15 percent tip on 89 dollars, and Actilo opens Calculator and answers 441 and 13.35; then the four modes (Drive, Background, Guide, Dry run) and the main features: any model, a local voice, approval before risky steps, Windows, macOS and Linux, an MCP server and SDKs, private by default.">
   <br>
-  <sub>Actilo's real pill and Lens on a sample app. Real tasks take as long as your model needs.</sub>
+  <sub>A real session on Windows (shortened), the four modes and what you get.</sub>
 </p>
 
 <p align="center">
