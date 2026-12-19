@@ -46,5 +46,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: actilo-snapshot
-          path: dist/*.*
+          path: |
+            dist/*.*
+            dist/SHA256SUMS
           retention-days: 3

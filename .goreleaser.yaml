@@ -14,10 +14,20 @@ builds:
     flags: [-trimpath]
     mod_timestamp: "{{ .CommitTimestamp }}"
     ldflags: ["-s -w -X main.version={{ .Version }}"]
-    goos: [linux, windows, darwin]
+    goos: [linux, darwin]
     goarch: [amd64, arm64]
 
-  # Windows only: the same program without a console window, used by Start-Actilo.bat.
+  - id: actilo-windows
+    main: ./cmd/actilo
+    binary: actilo
+    env: [CGO_ENABLED=0]
+    flags: [-trimpath]
+    mod_timestamp: "{{ .CommitTimestamp }}"
+    ldflags: ["-s -w -X main.version={{ .Version }}"]
+    goos: [windows]
+    goarch: [amd64, arm64]
+
+  # The same program without a console window, used by Start-Actilo.bat.
   - id: actilo-gui
     main: ./cmd/actilo
     binary: actilo-gui
@@ -29,18 +39,15 @@ builds:
     goarch: [amd64, arm64]
 
 archives:
-  - formats: [tar.gz]
-    # Windows archives also hold actilo-gui (no console window) for Start-Actilo.bat.
-    allow_different_binary_count: true
-    format_overrides:
-      - goos: windows
-        formats: [zip]
-    files:
-      - LICENSE
-      - README.md
-      - src: Start-Actilo.bat
-        info:
-          mtime: "{{ .CommitDate }}"
+  - id: unix
+    ids: [actilo]
+    formats: [tar.gz]
+    files: [LICENSE, README.md]
+
+  - id: windows
+    ids: [actilo-windows, actilo-gui]
+    formats: [zip]
+    files: [LICENSE, README.md, Start-Actilo.bat]
 
 checksum:
   name_template: SHA256SUMS
