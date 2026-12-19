@@ -20,6 +20,12 @@ An open-source voice and screen agent in one Go binary. Any model, four modes, a
 </p>
 
 <p align="center">
+  <img src="docs/media/actilo-demo.gif" width="800" alt="Actilo exports a report as PDF: the request is typed into the pill, the orb spins while it plans, the Lens opens the File menu, clicks Export as PDF and then Export, and the pill ends on a lime check with a Saved toast.">
+  <br>
+  <sub>Actilo's real pill and Lens on a sample app. Real tasks take as long as your model needs.</sub>
+</p>
+
+<p align="center">
   <a href="#quick-start">Quick start</a> ·
   <a href="#how-it-works">How it works</a> ·
   <a href="#four-modes">Modes</a> ·

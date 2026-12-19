@@ -11,3 +11,5 @@ __pycache__/
 *.egg-info/
 .actilo/
 .design/
+docs/media/demo/frames/
+docs/media/demo/palette.png

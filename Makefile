@@ -1,4 +1,4 @@
-.PHONY: test race vet lint build build-windows ui docker-build docker-up docker-test sdk-test site clean
+.PHONY: test race vet lint build build-windows ui docker-build docker-up docker-test sdk-test site clean demo-gif
 
 test:
 	go test -v ./...
@@ -42,3 +42,13 @@ site:
 
 clean:
 	rm -rf bin dist coverage.txt
+
+# Re-render the README demo (docs/media/actilo-demo.gif) after a UI change.
+# Needs Chrome, Node 22 and ffmpeg; nothing is downloaded.
+CHROME ?= C:/Program Files/Google/Chrome/Application/chrome.exe
+demo-gif:
+	rm -rf docs/media/demo/frames
+	node docs/media/demo/capture.mjs "$(CHROME)" "$(CURDIR)/docs/media/demo/demo.html" docs/media/demo/frames 12 12
+	ffmpeg -v error -y -framerate 12 -i docs/media/demo/frames/f%04d.png -vf "scale=800:-1:flags=lanczos,palettegen=max_colors=256:stats_mode=full" docs/media/demo/palette.png
+	ffmpeg -v error -y -framerate 12 -i docs/media/demo/frames/f%04d.png -i docs/media/demo/palette.png -filter_complex "[0:v]scale=800:-1:flags=lanczos[v];[v][1:v]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle" -loop 0 docs/media/actilo-demo.gif
+	rm -rf docs/media/demo/frames docs/media/demo/palette.png
