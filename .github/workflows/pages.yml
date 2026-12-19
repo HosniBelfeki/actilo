@@ -26,7 +26,7 @@ jobs:
       - name: Use the HUD's design tokens and Lens as the single source
         run: cp internal/hud/static/css/tokens.css internal/hud/static/css/lens.css internal/hud/static/js/core/lens.js site/assets/
       - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: site
       - id: deployment
