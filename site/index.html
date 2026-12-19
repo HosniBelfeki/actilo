@@ -4,11 +4,18 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
-  <title>Actilo: talk or type, it works on your screen</title>
-  <meta name="description" content="Actilo is an open-source voice and screen agent in one Go binary. Any model, a real safety gate, four modes, routines, MCP, and TypeScript and Python SDKs.">
-  <meta property="og:title" content="Actilo">
-  <meta property="og:description" content="Talk or type. It works on your screen. Open source, any model, one Go binary.">
-  <meta property="og:image" content="assets/actilo-social-card.svg">
+  <title>Actilo: talk to your PC, it does the work</title>
+  <meta name="description" content="Actilo is an open-source voice and screen agent for Windows, macOS and Linux. One Go binary, any model, four modes, safety rules written in code, MCP and SDKs.">
+  <link rel="canonical" href="https://actilo.github.io/">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://actilo.github.io/">
+  <meta property="og:title" content="Actilo: talk to your PC, it does the work">
+  <meta property="og:description" content="The open-source voice and screen agent. One Go binary, any model, Windows, macOS and Linux.">
+  <meta property="og:image" content="https://actilo.github.io/assets/actilo-social-card.png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="640">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://actilo.github.io/assets/actilo-social-card.png">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="style.css">
 </head>
@@ -20,6 +27,7 @@
     <nav>
       <a href="#how">How it works</a>
       <a href="#modes">Modes</a>
+      <a href="#platforms">Platforms</a>
       <a href="#safety">Safety</a>
       <a href="companion.html">The Lens</a>
       <a href="#sdks">SDKs</a>
@@ -30,13 +38,19 @@
 
   <main id="top">
     <section class="hero">
-      <p class="eyebrow glass">Open source · MIT · One Go binary</p>
-      <h1>Talk or type.<br><span class="grad">It works on your screen.</span></h1>
+      <p class="eyebrow glass">Open source · MIT · Windows, macOS, Linux</p>
+      <h1>Talk to your PC.<br><span class="grad">It does the work.</span></h1>
       <p class="lede">Actilo sees your screen, hears your request, and acts: it clicks, types and scrolls while you watch, and stops the moment you touch the mouse. Use any model. Keep every risky step behind your approval.</p>
       <div class="cta">
         <a class="btn btn-primary" href="#install">Get started</a>
         <a class="btn btn-glass" href="https://github.com/HosniBelfeki/actilo">Star on GitHub</a>
       </div>
+      <figure class="demo">
+        <video controls playsinline preload="metadata" poster="media/actilo-launch-poster.jpg" aria-label="A real Actilo session on Windows 11: you ask out loud, Actilo opens Calculator and answers 441, then a 15 percent tip of 13.35.">
+          <source src="media/actilo-launch.mp4" type="video/mp4">
+        </video>
+        <figcaption>A real session on Windows 11. Turn the sound on.</figcaption>
+      </figure>
       <div class="terminal glass" role="img" aria-label="Example terminal session">
         <div class="term-bar"><span></span><span></span><span></span><b>actilo</b></div>
 <pre><code><span class="p">$</span> actilo run --mode dry-run "make the chart a bar chart and send it to the team"
@@ -51,9 +65,9 @@ Done [completed]: Scrolled down</code></pre>
     </section>
 
     <section class="strip">
-      <div class="glass stat"><b>8</b><span>model providers</span></div>
+      <div class="glass stat"><b>7</b><span>model providers</span></div>
       <div class="glass stat"><b>4</b><span>interaction modes</span></div>
-      <div class="glass stat"><b>1</b><span>static Go binary</span></div>
+      <div class="glass stat"><b>3</b><span>desktop platforms</span></div>
       <div class="glass stat"><b>0</b><span>telemetry</span></div>
     </section>
 
@@ -75,6 +89,17 @@ Done [completed]: Scrolled down</code></pre>
         <article class="glass card"><h3>Background</h3><p>Acts, then puts your pointer back where it was. Pointer-only moves are skipped.</p></article>
         <article class="glass card"><h3>Guide</h3><p>Points, draws and explains. It never clicks or types.</p></article>
         <article class="glass card"><h3>Dry run</h3><p>Plans on your real screen and shows where it would act. Nothing changes.</p></article>
+      </div>
+    </section>
+
+    <section id="platforms" class="section">
+      <h2>Your desktop, your voice</h2>
+      <p class="sub">One Go binary with a native driver for each desktop, and a voice that runs on your own CPU.</p>
+      <div class="grid4">
+        <article class="glass card"><h3>Windows</h3><p>UI Automation, a frosted pill and the Lens on your real desktop. Actilo's own windows never appear in its screenshots.</p></article>
+        <article class="glass card"><h3>macOS</h3><p>Preview. Uses only tools that ship with macOS. Asks for Screen Recording and Accessibility, and <code>actilo doctor</code> checks both.</p></article>
+        <article class="glass card"><h3>Linux</h3><p>X11 on your desktop, or a Docker sandbox with a virtual desktop to try Actilo safely.</p></article>
+        <article class="glass card"><h3>Voice</h3><p>Spoken replies with Phonon, a small text-to-speech model on your CPU. Any speech-to-text server for the microphone.</p></article>
       </div>
     </section>
 
@@ -108,19 +133,19 @@ Done [completed]: Scrolled down</code></pre>
           <h3>TypeScript</h3>
 <pre><code>import { Actilo } from "@actilo/sdk";
 
-const dive = new Actilo({ baseUrl: "http://127.0.0.1:8080" });
-dive.on("confirm_request", (e) =&gt; dive.confirm(e.confirm_id, false));
-await dive.setPreferences({ mode: "dry-run" });
-const done = await dive.runAndWait("open the quarterly report");</code></pre>
+const actilo = new Actilo({ baseUrl: "http://127.0.0.1:8080" });
+actilo.on("confirm_request", (e) =&gt; actilo.confirm(e.confirm_id, false));
+await actilo.setPreferences({ mode: "dry-run" });
+const done = await actilo.runAndWait("open the quarterly report");</code></pre>
         </article>
         <article class="glass code-card">
           <h3>Python</h3>
 <pre><code>from actilo_sdk import Actilo
 
-dive = Actilo("http://127.0.0.1:8080")
-dive.set_preferences(mode="guide")
-dive.run("where is the export button?")
-for event in dive.events():
+actilo = Actilo("http://127.0.0.1:8080")
+actilo.set_preferences(mode="guide")
+actilo.run("where is the export button?")
+for event in actilo.events():
     print(event["type"], event.get("message"))</code></pre>
         </article>
         <article class="glass code-card">
@@ -157,6 +182,7 @@ actilo run --provider anthropic "rename the file to final.pdf"</code></pre></art
   <footer class="footer">
     <img src="assets/actilo-mark.svg" width="22" height="22" alt="">
     <span>Actilo is open source under the MIT License.</span>
+    <a href="https://github.com/HosniBelfeki/actilo">GitHub</a>
     <a href="https://github.com/HosniBelfeki/actilo/blob/main/SECURITY.md">Security</a>
     <a href="https://github.com/HosniBelfeki/actilo/blob/main/docs/PROTOCOL.md">Protocol</a>
   </footer>

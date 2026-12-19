@@ -60,6 +60,11 @@ h1 { margin: 0; font: 700 clamp(40px, 6.5vw, 76px)/1.04 var(--gd-font-display); 
 .btn-primary:hover { background: var(--gd-accent-hover); }
 .btn-glass { color: var(--gd-text-1); background: #fff; box-shadow: var(--gd-shadow-1), inset 0 0 0 1px var(--gd-stroke-2); }
 
+/* demo video */
+.demo { max-width: 960px; margin: 0 auto 28px; }
+.demo video { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: 20px; background: #0b0d11; box-shadow: var(--gd-shadow-2), 0 0 0 1px var(--gd-stroke-2); }
+.demo figcaption { margin-top: 10px; color: var(--gd-text-3); font-size: 14px; }
+
 /* terminal-style example */
 .terminal { max-width: 860px; margin: 0 auto; text-align: left; overflow: hidden; }
 .term-bar { display: flex; align-items: center; gap: 7px; padding: 10px 14px; border-bottom: 1px solid var(--gd-stroke); }
