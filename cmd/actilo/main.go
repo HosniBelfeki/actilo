@@ -34,6 +34,7 @@ import (
 	"github.com/HosniBelfeki/actilo/internal/redact"
 	"github.com/HosniBelfeki/actilo/internal/routine"
 	"github.com/HosniBelfeki/actilo/internal/trace"
+	"github.com/HosniBelfeki/actilo/internal/voice"
 	"github.com/HosniBelfeki/actilo/pkg/config"
 )
 
@@ -81,6 +82,8 @@ func main() {
 		err = cmdPrivacy(args)
 	case "routine", "routines":
 		err = cmdRoutine(ctx, args)
+	case "voice":
+		err = cmdVoice(ctx, args)
 	case "version", "--version", "-v":
 		fmt.Printf("actilo v%s\n", version)
 		return
@@ -702,16 +705,33 @@ Usage:
   actilo models  [--json]             Supported providers, keys and default models
   actilo privacy [flags]              What leaves this computer, and where it goes
   actilo replay  <trace.jsonl>        Summarize a recorded trace
+  actilo voice   [--voice af_heart]   Local voice on the CPU (Kokoro, 88 MiB), Windows, macOS and Linux
   actilo version                      Print the version
 
 Flags:
   --provider   mock | vercel | openai | gemini | gemini-live | anthropic | openrouter | ollama
   --model      Model identifier override
   --mode       drive | background | guide | dry-run
-  --driver     auto | x11 | windows | mock
+  --driver     auto | windows | macos | x11 | mock
   --listen     HTTP/WS bind address (default :8080; use 127.0.0.1:8080 on a shared network)
   --trace-dir  Directory for JSONL traces (secrets redacted)
   --no-instant Always ask the model, even for simple requests
 
 Docs: https://github.com/HosniBelfeki/actilo`)
+}
+
+// cmdVoice runs the local text-to-speech server (Kokoro-82M int8 on the
+// CPU) in the foreground. Its flags go to the server: --voice, --port,
+// --download-only. Pilot and serve use it through ACTILO_TTS_URL.
+func cmdVoice(ctx context.Context, args []string) error {
+	cmd, err := voice.Command(ctx, filepath.Join(config.DataDir(), "voice"), args...)
+	if err != nil {
+		return err
+	}
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	fmt.Println("Starting Actilo voice (Kokoro on the CPU). The first run downloads the model once (120 MB) and checks it.")
+	if err := cmd.Run(); err != nil && ctx.Err() == nil {
+		return fmt.Errorf("voice server stopped: %w", err)
+	}
+	return nil
 }
