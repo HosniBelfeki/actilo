@@ -42,7 +42,8 @@ https://github.com/user-attachments/assets/a0566fb4-286e-46f7-91e4-3c19027297ef
   <a href="#safety">Safety</a> ·
   <a href="#how-actilo-compares">Compare</a> ·
   <a href="#build-on-actilo">SDKs and MCP</a> ·
-  <a href="docs/ARCHITECTURE.md">Architecture</a>
+  <a href="docs/ARCHITECTURE.md">Architecture</a> ·
+  <a href="https://actilo.github.io">Website</a>
 </p>
 
 ---
