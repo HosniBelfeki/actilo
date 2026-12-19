@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Actilo
+GenericName=Voice and screen agent
+Comment=Talk to your PC. It does the work.
+Exec=actilo pilot
+Icon=actilo
+Terminal=false
+Categories=Utility;Accessibility;
+Keywords=agent;assistant;voice;automation;AI;
+StartupNotify=false

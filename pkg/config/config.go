@@ -163,6 +163,9 @@ func Load(path string) (Config, error) {
 	if exe, err := os.Executable(); err == nil {
 		loadDotEnv(filepath.Join(filepath.Dir(exe), ".env"))
 	}
+	// Installed apps live in read-only folders, so settings also come from
+	// ~/.actilo/.env (the file EnsureUserEnv creates).
+	loadDotEnv(UserEnvPath())
 	cfg := Default()
 
 	if path != "" {
@@ -454,6 +457,50 @@ func parseBool(s string, fallback bool) bool {
 	default:
 		return fallback
 	}
+}
+
+// UserEnvPath is the settings file of an installed Actilo: ~/.actilo/.env.
+func UserEnvPath() string { return filepath.Join(DataDir(), ".env") }
+
+// userEnvTemplate is written on first launch so people know where their key goes.
+const userEnvTemplate = `# Actilo settings. Uncomment the line for your model provider, paste your key,
+# save this file, then quit and reopen Actilo. Keys stay on this computer and
+# are only sent to the provider they belong to.
+#
+# OPENAI_API_KEY=
+# ANTHROPIC_API_KEY=
+# GEMINI_API_KEY=
+# OPENROUTER_API_KEY=
+# AI_GATEWAY_API_KEY=
+#
+# Optional: pick a provider and model (run "actilo models" for the list).
+# ACTILO_PROVIDER=
+# ACTILO_MODEL=
+#
+# Optional: spoken replies from a local speech server.
+# ACTILO_TTS_URL=http://127.0.0.1:8880/v1
+`
+
+// EnsureUserEnv creates ~/.actilo/.env from a commented template when it does
+// not exist yet, readable only by the user, and returns its path.
+func EnsureUserEnv() (string, error) {
+	path := UserEnvPath()
+	if _, err := os.Stat(path); err == nil {
+		return path, nil
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return path, err
+	}
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		if os.IsExist(err) {
+			return path, nil
+		}
+		return path, err
+	}
+	defer f.Close()
+	_, err = f.WriteString(userEnvTemplate)
+	return path, err
 }
 
 // loadDotEnv reads KEY=VALUE pairs from a .env file into process env if not already set.

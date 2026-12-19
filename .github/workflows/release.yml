@@ -3,7 +3,7 @@ name: Release
 on:
   push:
     tags: ["v*"]
-  # Run by hand to build every archive as a test. Nothing is published.
+  # Run by hand to build every download as a test. Nothing is published.
   workflow_dispatch:
 
 permissions:
@@ -14,7 +14,69 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  windows-installer:
+    name: Windows installer (${{ matrix.arch }})
+    runs-on: windows-latest
+    strategy:
+      matrix:
+        include:
+          - { arch: x64, goarch: amd64 }
+          - { arch: arm64, goarch: arm64 }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.27.x"
+      - name: Version
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then v="${GITHUB_REF_NAME#v}"; else v="0.0.0-dev"; fi
+          echo "VERSION=$v" >> "$GITHUB_ENV"
+          echo "NUMERIC=${v%%-*}.0" >> "$GITHUB_ENV"
+      - name: Build with the Actilo icon
+        run: |
+          go run github.com/tc-hib/go-winres@v0.3.3 simply --arch ${{ matrix.goarch }} --out cmd/actilo/rsrc \
+            --icon packaging/icons/actilo-1024.png --manifest none --product-name Actilo --file-description Actilo \
+            --copyright "MIT License" --product-version "$NUMERIC" --file-version "$NUMERIC"
+          out="build/windows-${{ matrix.arch }}"
+          export CGO_ENABLED=0 GOOS=windows GOARCH=${{ matrix.goarch }}
+          go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o "$out/actilo.exe" ./cmd/actilo
+          go build -trimpath -ldflags "-s -w -H=windowsgui -X main.version=$VERSION" -o "$out/actilo-gui.exe" ./cmd/actilo
+      - name: Make the setup program
+        run: |
+          iscc="$(ls /c/Program\ Files*/Inno\ Setup*/ISCC.exe 2>/dev/null | head -1 || true)"
+          if [ -z "$iscc" ]; then choco install innosetup -y --no-progress >/dev/null; iscc="$(ls /c/Program\ Files*/Inno\ Setup*/ISCC.exe | head -1)"; fi
+          "$iscc" //Q "//DAppVersion=$VERSION" "//DArch=${{ matrix.arch }}" packaging/windows/actilo.iss
+          ls -la installers
+      - uses: actions/upload-artifact@v7
+        with:
+          name: installers-windows-${{ matrix.arch }}
+          path: installers/*
+          retention-days: 3
+
+  macos-dmg:
+    name: macOS app
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.27.x"
+      - name: Build Actilo.app and the disk image
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then v="${GITHUB_REF_NAME#v}"; else v="0.0.0-dev"; fi
+          bash packaging/macos/make-dmg.sh "$v"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: installers-macos
+          path: installers/*
+          retention-days: 3
+
   goreleaser:
+    name: Archives, Linux packages and release
+    needs: [windows-installer, macos-dmg]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -24,6 +86,11 @@ jobs:
         with:
           go-version: "1.27.x"
       - uses: anchore/sbom-action/download-syft@v0.24.4
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: installers-*
+          path: installers
+          merge-multiple: true
       - name: Release notes for this tag
         if: startsWith(github.ref, 'refs/tags/')
         run: test -f "docs/releases/${GITHUB_REF_NAME}.md" || { echo "::error::Write docs/releases/${GITHUB_REF_NAME}.md before tagging"; exit 1; }
@@ -41,7 +108,7 @@ jobs:
           args: release --clean --release-notes docs/releases/${{ github.ref_name }}.md
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      - name: Keep the test archives
+      - name: Keep the test downloads
         if: ${{ !startsWith(github.ref, 'refs/tags/') }}
         uses: actions/upload-artifact@v7
         with:
@@ -49,4 +116,5 @@ jobs:
           path: |
             dist/*.*
             dist/SHA256SUMS
+            installers/*
           retention-days: 3

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key><string>Actilo</string>
+  <key>CFBundleDisplayName</key><string>Actilo</string>
+  <key>CFBundleIdentifier</key><string>io.github.actilo</string>
+  <key>CFBundleExecutable</key><string>actilo</string>
+  <key>CFBundleIconFile</key><string>actilo</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>__VERSION__</string>
+  <key>CFBundleVersion</key><string>__VERSION__</string>
+  <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+  <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
+  <key>LSMinimumSystemVersion</key><string>13.0</string>
+  <!-- Actilo has no Dock window: its pill opens in a small browser window. -->
+  <key>LSUIElement</key><true/>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>NSAppleEventsUsageDescription</key><string>Actilo presses keyboard shortcuts and reads the controls of the front window through System Events.</string>
+  <key>NSHumanReadableCopyright</key><string>Copyright (c) Actilo contributors. MIT License.</string>
+</dict>
+</plist>

@@ -5,6 +5,8 @@ before:
   hooks:
     - go mod tidy -diff
     - go test ./...
+    # Icon and version details for the Windows programs (rsrc_windows_*.syso, git-ignored).
+    - go run github.com/tc-hib/go-winres@v0.3.3 simply --arch amd64,arm64 --out cmd/actilo/rsrc --icon packaging/icons/actilo-1024.png --manifest none --product-name Actilo --file-description Actilo --copyright "MIT License" --product-version "{{ .Major }}.{{ .Minor }}.{{ .Patch }}.0" --file-version "{{ .Major }}.{{ .Minor }}.{{ .Patch }}.0"
 
 builds:
   - id: actilo
@@ -49,9 +51,40 @@ archives:
     formats: [zip]
     files: [LICENSE, README.md, Start-Actilo.bat]
 
+# Linux packages with a menu entry and the app icon.
+nfpms:
+  - id: packages
+    ids: [actilo]
+    package_name: actilo
+    file_name_template: "{{ .PackageName }}_{{ .Version }}_{{ .Arch }}"
+    vendor: Actilo
+    homepage: https://actilo.github.io
+    maintainer: "Actilo <https://github.com/HosniBelfeki/actilo/issues>"
+    description: |-
+      Talk to your PC. It does the work.
+      Actilo is an open-source voice and screen agent: it sees your screen,
+      plans with the model you choose, and clicks, types and scrolls.
+    license: MIT
+    section: utils
+    formats: [deb, rpm]
+    bindir: /usr/bin
+    recommends: [xdotool, scrot, xclip]
+    contents:
+      - src: packaging/linux/actilo.desktop
+        dst: /usr/share/applications/actilo.desktop
+      - src: packaging/icons/actilo-512.png
+        dst: /usr/share/icons/hicolor/512x512/apps/actilo.png
+      - src: packaging/icons/actilo-256.png
+        dst: /usr/share/icons/hicolor/256x256/apps/actilo.png
+      - src: LICENSE
+        dst: /usr/share/doc/actilo/LICENSE
+
 checksum:
   name_template: SHA256SUMS
   algorithm: sha256
+  # The Windows installers and the macOS disk image, built by the release workflow.
+  extra_files:
+    - glob: ./installers/*
 
 # A software bill of materials for every archive (made with Syft).
 sboms:
@@ -59,6 +92,8 @@ sboms:
 
 release:
   name_template: "Actilo {{ .Version }}"
+  extra_files:
+    - glob: ./installers/*
   prerelease: auto
   make_latest: true
   preflight:
