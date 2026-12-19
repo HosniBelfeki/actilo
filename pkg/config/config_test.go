@@ -1,7 +1,9 @@
 package config
 
 import (
+	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -88,5 +90,26 @@ func TestModeValidation(t *testing.T) {
 	t.Setenv("ACTILO_MODE", "warp")
 	if _, err := Load(""); err == nil {
 		t.Fatal("unknown mode must fail validation")
+	}
+}
+
+func TestEnsureUserEnv(t *testing.T) {
+	t.Setenv("ACTILO_HOME", t.TempDir())
+	path, err := EnsureUserEnv()
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil || !strings.Contains(string(data), "# OPENAI_API_KEY=") {
+		t.Fatalf("template not written: %v %q", err, data)
+	}
+	if err := os.WriteFile(path, []byte("OPENAI_API_KEY=x\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := EnsureUserEnv(); err != nil {
+		t.Fatal(err)
+	}
+	if data, _ := os.ReadFile(path); string(data) != "OPENAI_API_KEY=x\n" {
+		t.Error("an existing settings file was overwritten")
 	}
 }

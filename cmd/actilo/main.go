@@ -84,6 +84,8 @@ func main() {
 		err = cmdRoutine(ctx, args)
 	case "voice":
 		err = cmdVoice(ctx, args)
+	case "settings":
+		err = cmdSettings()
 	case "version", "--version", "-v":
 		fmt.Printf("actilo v%s\n", version)
 		return
@@ -231,9 +233,13 @@ func cmdServe(ctx context.Context, args []string) error {
 // cmdPilot starts the desktop experience: the floating Actilo pill, the
 // click-through overlay, global hotkeys and the local HUD API.
 func cmdPilot(ctx context.Context, args []string) error {
+	envPath, envErr := config.EnsureUserEnv()
 	cfg, fs, _, err := loadWithFlags(args)
 	if err != nil {
 		return err
+	}
+	if envErr == nil && cfg.Provider == config.ProviderMock {
+		fmt.Printf("No model key found: Actilo runs the offline demo model.\nAdd your key to %s, then restart Actilo.\n", envPath)
 	}
 	cfg = applySavedModel(cfg, fs)
 	if cfg.ListenAddr == ":8080" {
@@ -705,6 +711,7 @@ Usage:
   actilo models  [--json]             Supported providers, keys and default models
   actilo privacy [flags]              What leaves this computer, and where it goes
   actilo replay  <trace.jsonl>        Summarize a recorded trace
+  actilo settings                     Open your settings file (~/.actilo/.env) to add a model key
   actilo voice   [--voice af_heart]   Local voice on the CPU (Kokoro, 88 MiB), Windows, macOS and Linux
   actilo version                      Print the version
 
@@ -732,6 +739,29 @@ func cmdVoice(ctx context.Context, args []string) error {
 	fmt.Println("Starting Actilo voice (Kokoro on the CPU). The first run downloads the model once (120 MB) and checks it.")
 	if err := cmd.Run(); err != nil && ctx.Err() == nil {
 		return fmt.Errorf("voice server stopped: %w", err)
+	}
+	return nil
+}
+
+// cmdSettings creates ~/.actilo/.env from a template if needed and opens it
+// in the system's text editor. The Windows Start menu and the macOS app use it.
+func cmdSettings() error {
+	path, err := config.EnsureUserEnv()
+	if err != nil {
+		return fmt.Errorf("could not create %s: %w", path, err)
+	}
+	fmt.Println(path)
+	var cmd *exec.Cmd
+	switch runtime.GOOS {
+	case "windows":
+		cmd = exec.Command("notepad.exe", path)
+	case "darwin":
+		cmd = exec.Command("open", "-t", path)
+	default:
+		cmd = exec.Command("xdg-open", path)
+	}
+	if err := cmd.Start(); err != nil {
+		return fmt.Errorf("open %s in a text editor: %w", path, err)
 	}
 	return nil
 }

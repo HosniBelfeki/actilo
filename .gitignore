@@ -13,3 +13,5 @@ __pycache__/
 .design/
 docs/media/demo/frames/
 docs/media/demo/palette.png
+*.syso
+installers/
