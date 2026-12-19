@@ -8,5 +8,5 @@ import (
 )
 
 func start(context.Context, Options) (Surfaces, error) {
-	return nil, errors.New("the native desktop UI is only available on Windows")
+	return nil, errors.New("the native pill window is built for Windows here")
 }

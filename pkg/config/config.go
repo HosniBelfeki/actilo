@@ -34,6 +34,7 @@ const (
 	DriverAuto    DriverKind = "auto"
 	DriverX11     DriverKind = "x11"
 	DriverWindows DriverKind = "windows"
+	DriverMacOS   DriverKind = "macos"
 	DriverMock    DriverKind = "mock"
 )
 
@@ -312,6 +313,9 @@ func applyEnv(cfg *Config) {
 	}
 	if v := strings.TrimSpace(os.Getenv("ACTILO_DRIVER")); v != "" {
 		cfg.Driver = DriverKind(strings.ToLower(v))
+		if cfg.Driver == "mac" || cfg.Driver == "darwin" {
+			cfg.Driver = DriverMacOS
+		}
 	}
 	if v := strings.TrimSpace(os.Getenv("DISPLAY")); v != "" {
 		cfg.Display = v

@@ -104,6 +104,9 @@ func FormatObservation(in TurnInput) string {
 		in.Context.CursorY,
 		in.Context.DriverName,
 	)
+	if in.Context.DriverName == "macos" {
+		b += "PLATFORM: macOS. Use cmd for shortcuts (cmd+c, cmd+v, cmd+l, cmd+t, cmd+w, cmd+space for Spotlight), not ctrl.\n"
+	}
 	if hint := modes.MustParse(in.Mode).PromptHint(); hint != "" {
 		b += hint + "\n"
 	}
