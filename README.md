@@ -26,6 +26,12 @@ An open-source voice and screen agent in one Go binary. Any model, four modes, a
 </p>
 
 <p align="center">
+  <a href="docs/media/actilo-launch.mp4"><img src="docs/media/actilo-launch-poster.jpg" width="560" alt="Play the 44-second narrated Actilo video: what it does, any model, safety in code, voice on your machine."></a>
+  <br>
+  <sub><a href="docs/media/actilo-launch.mp4">Watch the 44-second narrated video</a> · voice by Phonon, generated on-device</sub>
+</p>
+
+<p align="center">
   <a href="#quick-start">Quick start</a> ·
   <a href="#how-it-works">How it works</a> ·
   <a href="#four-modes">Modes</a> ·
