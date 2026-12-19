@@ -32,6 +32,14 @@ The first version. Work started on 14 December 2026.
 - Actilo's own windows are excluded from screen capture, so the model never sees them. The overlays stay one pixel shorter than the screen so the taskbar stays visible.
 - `Start-Actilo.bat` starts Pilot without a console window; logs go to `~/.actilo/logs/pilot.log`.
 
+### Desktop (macOS, preview)
+- A macOS driver (`--driver macos`, picked automatically on a Mac). It uses only tools that ship with macOS: `screencapture` for the screen, JavaScript for Automation for Quartz mouse and keyboard events, System Events for shortcuts and the accessibility tree, and `open` for apps and links. No cgo and no extra install, so the binary cross-compiles from any OS.
+- Retina displays: screenshot pixels are converted to screen points, so clicks land where the model points.
+- Shortcuts follow your keyboard layout (cmd+a stays cmd+a on AZERTY), and typed text is pasted, so every language works. The clipboard is put back afterwards.
+- The model reads the controls of the frontmost window (buttons, fields, menus), and password fields are redacted. `ACTILO_MAC_ELEMENTS=0` turns this off.
+- `actilo doctor` checks Screen Recording and Accessibility and says how to grant them. Apps open by the name you say, in English, French or Arabic ("calculatrice", "réglages").
+- The pill opens in a small Chrome, Edge or Brave app window (or your default browser). Global hotkeys and capture exclusion are Windows-only for now.
+
 ### Sandbox and integration
 - Docker sandbox: a virtual Linux desktop (Xvfb, openbox) and the live dashboard, published on 127.0.0.1 only.
 - Versioned protocol (`pkg/protocol`, `protocol/actilo-protocol.v1.json`), an MCP server (`actilo mcp`), a TypeScript SDK (`@actilo/sdk`) and a Python SDK (`actilo-sdk`).
@@ -40,6 +48,7 @@ The first version. Work started on 14 December 2026.
 ### Security
 - Approval before risky steps: sending, deleting, paying, typing secrets, dangerous shortcuts, installers, scripts and shortcuts (`.exe`, `.msi`, `.vbs`, `.js`, `.hta`, `.lnk`...), and opening a shell or system tool (`powershell`, `cmd`, `regedit`, `wsl`...).
 - Typed destructive commands need approval, including PowerShell forms (`Remove-Item -Recurse`, `irm ... | iex`, `reg delete`).
+- macOS: opening Terminal, iTerm, Script Editor, Disk Utility or Keychain Access needs approval, as do AppleScript files, Automator workflows and installers (`.scpt`, `.workflow`, `.pkg`). Empty Trash and Force Quit shortcuts, and typed `diskutil erase`, `csrutil disable` or `osascript ... do shell script`, need approval too.
 - `open` refuses link schemes (`ms-msdt:`, `search-ms:`, `file:`), which could skip the link allowlist.
 - Egress allowlist: Actilo only contacts the model and speech hosts you configured.
 - The dashboard API refuses cross-site browser requests and supports `ACTILO_API_TOKEN`. Traces redact secrets and are written with owner-only permissions.

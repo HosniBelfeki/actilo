@@ -37,7 +37,7 @@ flowchart LR
 | `internal/readiness` | Checks behind `actilo doctor` and `/api/readiness`. Reports never contain key values. |
 | `internal/catalog` | Supported providers, key variables, default endpoints and models. |
 | `internal/provider` | Streaming model clients: OpenAI-compatible (OpenAI, OpenRouter, Vercel AI Gateway, Ollama), Anthropic, Gemini, Gemini Live, offline mock. |
-| `internal/driver` | Windows (Win32 input, UI Automation, native overlay and pill), X11 (xdotool), and the stateful mock desktop. |
+| `internal/driver` | Windows (Win32 input, UI Automation, native overlay and pill), macOS (screencapture, Quartz events through JavaScript for Automation, the accessibility tree through System Events; no cgo), X11 (xdotool), and the stateful mock desktop. |
 | `internal/hud` | Embedded dashboard, REST, SSE and WebSocket API, origin and token guard. |
 | `internal/mcp` | MCP server on stdio. |
 | `pkg/protocol` | Public protocol constants and request types. |
