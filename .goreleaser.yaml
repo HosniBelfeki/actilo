@@ -30,6 +30,8 @@ builds:
 
 archives:
   - formats: [tar.gz]
+    # Windows archives also hold actilo-gui (no console window) for Start-Actilo.bat.
+    allow_different_binary_count: true
     format_overrides:
       - goos: windows
         formats: [zip]
