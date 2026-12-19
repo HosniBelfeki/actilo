@@ -26,9 +26,9 @@ An open-source voice and screen agent in one Go binary. Any model, four modes, a
 </p>
 
 <p align="center">
-  <a href="docs/media/actilo-launch.mp4"><img src="docs/media/actilo-launch-poster.jpg" width="560" alt="Play the 44-second narrated Actilo video: what it does, any model, safety in code, voice on your machine."></a>
+  <a href="docs/media/actilo-launch.mp4"><img src="docs/media/actilo-launch-poster.jpg" width="560" alt="Play the 52-second video: a real Actilo session on Windows 11. You ask by voice, Actilo works in Calculator and answers 441, then a 15 percent tip of 13.35."></a>
   <br>
-  <sub><a href="docs/media/actilo-launch.mp4">Watch the 44-second narrated video</a> · voice by Phonon, generated on-device</sub>
+  <sub><a href="docs/media/actilo-launch.mp4">Watch a real session (52 s)</a> · recorded on Windows 11 with Gemini 3.8 Flash</sub>
 </p>
 
 <p align="center">
