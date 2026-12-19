@@ -186,11 +186,11 @@ Actilo is the open, local alternative to the computer-use agents that the big AI
 | Models | OpenAI, Anthropic, Gemini, OpenRouter, Vercel AI Gateway, Ollama (local) | OpenAI | Perplexity's choice; local models on Apple silicon | Claude | Gemini | OpenAI, Anthropic, Gemini, OpenRouter, DeepSeek, local |
 | Source code | Open, MIT | Closed | Closed | Closed (API) | Closed (API) | Open, MIT |
 | Access | Free; your key or a local model | ChatGPT Pro or Business Premium | Perplexity account | API key | API key | Free; your key or a local model |
-| Voice out | Phonon, on your CPU | | | | | |
-| Sandbox to try it safely | Yes (Docker virtual desktop) | | | You build it | You build it | |
-| Safety rules | In code, readable, tested | | | Your app decides | Prompt-injection detection option | Confirmation before risky steps |
+| Voice out | Phonon, on your CPU | Not stated | Not stated | Not stated | Not stated | Not stated |
+| Sandbox to try it safely | Yes (Docker virtual desktop) | Not stated | Not stated | You build it | You build it | Not stated |
+| Safety rules | In code, readable, tested | Not stated | Not stated | Your app decides | Prompt-injection detection option | Confirmation before risky steps |
 
-Empty cells: not stated in the source we checked. Sources, checked on 19 December 2026: [Skydive docs](https://learn.chatgpt.com/docs/features/skydive), [Perplexity Personal Computer help](https://www.perplexity.ai/help-center/en/articles/14659663-what-is-personal-computer), [Claude computer use tool](https://platform.claude.com/docs/en/agents-and-tools/tool-use/computer-use-tool), [Gemini computer use](https://aistudio.google.com/docs/computer-use), [Freefall](https://www.opensourcealternatives.to/item/freefall). Products change quickly: open an issue if a cell is out of date.
+"Not stated" means the vendor's documentation we checked does not cover it, not that the product lacks it. Sources, checked on 19 December 2026: [Skydive docs](https://learn.chatgpt.com/docs/features/skydive), [Perplexity Personal Computer help](https://www.perplexity.ai/help-center/en/articles/14659663-what-is-personal-computer), [Claude computer use tool](https://platform.claude.com/docs/en/agents-and-tools/tool-use/computer-use-tool), [Gemini computer use](https://aistudio.google.com/docs/computer-use), [Freefall](https://www.opensourcealternatives.to/item/freefall). Products change quickly: open an issue if a cell is out of date.
 
 ### Benchmarks
 
