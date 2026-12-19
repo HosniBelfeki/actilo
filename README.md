@@ -8,7 +8,7 @@
 
 <h3 align="center">Talk to your PC. It does the work.</h3>
 
-<p align="center">The open-source voice and screen agent for your desktop.<br>
+<p align="center">The open-source voice and screen agent for your desktop, and an alternative to OpenAI Skydive that also runs on Windows and Linux.<br>
 One Go binary. Any model. Four modes. Safety rules written in code, not in a prompt.</p>
 
 <p align="center">
