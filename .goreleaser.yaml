@@ -1,21 +1,29 @@
 version: 2
 project_name: actilo
 
+before:
+  hooks:
+    - go mod tidy -diff
+    - go test ./...
+
 builds:
   - id: actilo
     main: ./cmd/actilo
     binary: actilo
     env: [CGO_ENABLED=0]
     flags: [-trimpath]
+    mod_timestamp: "{{ .CommitTimestamp }}"
     ldflags: ["-s -w -X main.version={{ .Version }}"]
     goos: [linux, windows, darwin]
     goarch: [amd64, arm64]
 
+  # Windows only: the same program without a console window, used by Start-Actilo.bat.
   - id: actilo-gui
     main: ./cmd/actilo
     binary: actilo-gui
     env: [CGO_ENABLED=0]
     flags: [-trimpath]
+    mod_timestamp: "{{ .CommitTimestamp }}"
     ldflags: ["-s -w -H=windowsgui -X main.version={{ .Version }}"]
     goos: [windows]
     goarch: [amd64, arm64]
@@ -25,11 +33,27 @@ archives:
     format_overrides:
       - goos: windows
         formats: [zip]
-    files: [LICENSE, README.md, Start-Actilo.bat]
+    files:
+      - LICENSE
+      - README.md
+      - src: Start-Actilo.bat
+        info:
+          mtime: "{{ .CommitDate }}"
 
 checksum:
   name_template: SHA256SUMS
+  algorithm: sha256
+
+# A software bill of materials for every archive (made with Syft).
+sboms:
+  - artifacts: archive
+
+release:
+  name_template: "Actilo {{ .Version }}"
+  prerelease: auto
+  make_latest: true
+  preflight:
+    fail_on_error: true
 
 changelog:
-  use: github
-  sort: asc
+  disable: true

@@ -2,7 +2,7 @@
 
 All notable changes to Actilo. The project follows [Semantic Versioning](https://semver.org/): until 1.0.0, minor versions may change the protocol and the settings.
 
-## 0.1.0 (unreleased)
+## 0.1.0 (19 December 2026)
 
 The first version. Work started on 14 December 2026.
 
