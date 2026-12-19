@@ -6,11 +6,14 @@
   </picture>
 </h1>
 
-<p align="center"><b>Talk to your PC. It does the work.</b><br>
-An open-source voice and screen agent in one Go binary. Any model, four modes, a safety gate you can read, and a light desktop UI that never hides your work.</p>
+<h3 align="center">Talk to your PC. It does the work.</h3>
+
+<p align="center">The open-source voice and screen agent for your desktop.<br>
+One Go binary. Any model. Four modes. Safety rules written in code, not in a prompt.</p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/version-0.1.0-C5F23A?labelColor=0E1014" alt="Version 0.1.0">
+  <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0E1014" alt="Windows, macOS and Linux">
   <a href="https://github.com/HosniBelfeki/actilo/actions/workflows/ci.yml"><img src="https://github.com/HosniBelfeki/actilo/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="go.mod"><img src="https://img.shields.io/badge/Go-1.26%2B-0E1014?logo=go&logoColor=white" alt="Go 1.26+"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-0E1014" alt="MIT License"></a>
@@ -25,26 +28,37 @@ An open-source voice and screen agent in one Go binary. Any model, four modes, a
   <sub>A real session on Windows (shortened), the four modes and what you get.</sub>
 </p>
 
+<h3 align="center">Watch the 52-second demo</h3>
+
+<!-- INLINE VIDEO: GitHub plays a video inside the README only when it is uploaded through GitHub.
+     Edit this file on github.com, drag docs/media/actilo-launch.mp4 into the editor, and replace the
+     <p> block below with the https://github.com/user-attachments/assets/... line GitHub inserts. -->
 <p align="center">
-  <a href="docs/media/actilo-launch.mp4"><img src="docs/media/actilo-launch-poster.jpg" width="560" alt="Play the 52-second video: a real Actilo session on Windows 11. You ask by voice, Actilo works in Calculator and answers 441, then a 15 percent tip of 13.35."></a>
+  <a href="docs/media/actilo-launch.mp4"><img src="docs/media/actilo-launch-poster.jpg" width="720" alt="Play the 52-second video: a real Actilo session on Windows 11. You ask out loud, Actilo works in Calculator and answers 441, then a 15 percent tip of 13.35."></a>
   <br>
-  <sub><a href="docs/media/actilo-launch.mp4">Watch a real session (52 s)</a> · Actilo's voice runs locally on the CPU</sub>
+  <sub>A real session on Windows 11: you ask out loud, Actilo works in the app and answers.</sub>
 </p>
 
 <p align="center">
   <a href="#quick-start">Quick start</a> ·
+  <a href="#why-actilo">Why Actilo</a> ·
   <a href="#how-it-works">How it works</a> ·
   <a href="#four-modes">Modes</a> ·
   <a href="#safety">Safety</a> ·
+  <a href="#how-actilo-compares">Compare</a> ·
   <a href="#build-on-actilo">SDKs and MCP</a> ·
   <a href="docs/ARCHITECTURE.md">Architecture</a>
 </p>
 
 ---
 
-Actilo sees your screen, understands your request, and acts: it clicks, types and scrolls while you watch. The model writes one short command per line, and each line runs as soon as it arrives, so the first action starts while the model is still writing. Type a new note at any time to steer. Move the mouse or press Esc twice and it stops.
+## Why Actilo
 
-- **One static binary.** Written in Go with one dependency. No Python, Node or Electron runtime on the machine that runs it.
+Actilo sees your screen, understands what you ask, and acts: it clicks, types and scrolls while you watch. The model writes one short command per line, and each line runs as soon as it arrives, so the first action starts while the model is still writing. Speak or type a new note at any time to steer. Move the mouse or press Esc twice and it stops.
+
+- **One static binary.** Written in Go. No Python, Node or Electron runtime on the machine that runs it.
+- **Windows, macOS and Linux.** Native drivers for Windows (UI Automation) and macOS, X11 on Linux, and a Docker sandbox to try it safely.
+- **Talk to it.** Spoken replies with an on-device voice that runs on your CPU, and any speech-to-text server for the microphone.
 - **Any model.** OpenAI, Anthropic, Google Gemini and Gemini Live, OpenRouter, Vercel AI Gateway, Ollama on your own machine, or the offline demo model.
 - **Four modes.** Drive, Background, Guide and Dry run. See [Four modes](#four-modes).
 - **Safety in code, not in the prompt.** Approval for risky steps, an egress allowlist, secret redaction, and a HUD that refuses cross-site requests.
@@ -106,7 +120,7 @@ flowchart LR
     S["Screen: JPEG on a 0..1000 grid<br/>window title, accessibility tree"] --> P
     P -->|each line as it arrives| G["Mode check + safety gate"]
     D["Decision lane<br/>(can only add approvals)"] --> G
-    G -->|allowed| E["Driver: Windows, X11, sandbox"]
+    G -->|allowed| E["Driver: Windows, macOS, X11, sandbox"]
     G -->|risky| A["Your approval"] --> E
     E -->|screen settles| S
     U -.->|Esc Esc, mouse move| E
@@ -130,17 +144,20 @@ Set it with `--mode`, `ACTILO_MODE`, the HUD switch, or `setPreferences({ mode }
 
 ## Voice
 
-Actilo talks back with a local voice that runs on your CPU, on Windows, macOS and Linux: [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (int8, 88 MiB, Apache 2.0), through [kokoro-onnx](https://github.com/thewh1teagle/kokoro-onnx). No account, no API key, and nothing leaves your machine. The voice you hear from Actilo in the video above is this model.
+Actilo can read its answers aloud with [Phonon](https://huggingface.co/gradium/phonon-31m-en), a small text-to-speech model that runs on your CPU. Nothing leaves your machine.
 
 ```bash
-actilo voice                    # speech server on 127.0.0.1:8880, first run downloads the model once
+docker compose --profile voice up -d tts      # speech server on 127.0.0.1:8880
 ```
 
-It needs [uv](https://docs.astral.sh/uv/) (`winget install astral-sh.uv` on Windows, `brew install uv` on macOS), which installs the server's Python dependencies in an isolated environment. The model is checked against a pinned SHA-256 before it is used. Then set `ACTILO_TTS_URL=http://127.0.0.1:8880/v1` (already in `.env.example`) and start Pilot. Replies are spoken sentence by sentence, so Actilo starts talking while the rest is still being synthesized. Turn speech on or off from the pill's **More** menu.
+Then set `ACTILO_TTS_URL=http://127.0.0.1:8880/v1` (already in `.env.example`) and restart Actilo. Replies are spoken sentence by sentence, so Actilo starts talking while the rest is still being prepared. Pick a voice with `ACTILO_TTS_VOICE` (list them at `http://127.0.0.1:8880/v1/audio/voices`), and turn speech on or off from the pill's **More** menu.
 
-Pick a voice with `actilo voice --voice NAME` or `ACTILO_TTS_VOICE`: `af_heart` (default), `af_bella`, `am_michael`, `bf_emma`, `bm_george`, `ff_siwis` (French) and [more](https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md). OpenAI names such as `alloy` or `onyx` map to Kokoro voices.
+| Model | License | Notes |
+| --- | --- | --- |
+| `hf://gradium/phonon-31m-en` (default) | Apache 2.0 | No account needed |
+| `hf://gradium/phonon-40m-en` | CC BY-NC 4.0, no commercial use | Gated: accept the terms on Hugging Face, set `HF_TOKEN` |
 
-Any OpenAI-compatible speech server works the same way. The Docker sandbox also ships [Phonon](https://huggingface.co/gradium/phonon-31m-en) (`docker compose --profile voice up -d tts`, Apache 2.0 for `phonon-31m-en`).
+Set `PHONON_MODEL` to switch. Any OpenAI-compatible speech server works the same way.
 
 **Microphone.** Without speech-to-text, the microphone sends audio to the planner model, which must accept audio (Gemini Live, for example). To talk to any model, point `ACTILO_STT_URL` at an OpenAI-compatible `/audio/transcriptions` server.
 
@@ -263,6 +280,9 @@ On Windows, `internal/desktop` hosts the pages in frameless WebView2 windows: th
 
 ## Project layout
 
+<details>
+<summary>Where things live</summary>
+
 ```text
 cmd/actilo        CLI entry point
 internal/agent    Streaming see, plan, check, act loop
@@ -286,6 +306,16 @@ site              Project website (GitHub Pages)
 brand             Logo, icons and brand guide
 ```
 
+</details>
+
+## Roadmap
+
+- **0.2.0:** a public computer-use benchmark (such as OSWorld) with several models, with the method, traces and results published here.
+- A native macOS pill and global hotkeys on macOS.
+- Wayland support on Linux.
+
+Ideas and votes are welcome in [issues](https://github.com/HosniBelfeki/actilo/issues).
+
 ## Contributing
 
 Pull requests are welcome: drivers (a native macOS pill, Wayland), providers, safety rules, instant shortcuts in more languages, and SDK improvements. Start with [CONTRIBUTING.md](CONTRIBUTING.md).
@@ -293,3 +323,5 @@ Pull requests are welcome: drivers (a native macOS pill, Wayland), providers, sa
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+<p align="center"><sub>If Actilo is useful to you, a star helps other developers find it.</sub></p>
