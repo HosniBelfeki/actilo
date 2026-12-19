@@ -247,6 +247,12 @@ Full reference: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#command-language).
 
 ## The desktop UI
 
+<p align="center">
+  <img src="docs/media/actilo-pill-lens.gif" width="720" alt="Actilo exports a report as PDF: the request is typed into the pill, the orb spins while it plans, the Lens opens the File menu, clicks Export as PDF and then Export, and the pill ends on a lime check with a Saved toast.">
+  <br>
+  <sub>The pill and the Lens at work, drawn from Actilo's own UI styles on a sample app.</sub>
+</p>
+
 The pill, the Lens layer and the dashboard are written in TypeScript (`ui/src`) and compiled into `internal/hud/static/js`, which is embedded in the binary. No Node.js is needed to run Actilo; you need it only to change the UI:
 
 ```bash
