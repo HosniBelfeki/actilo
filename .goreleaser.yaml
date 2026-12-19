@@ -64,5 +64,7 @@ release:
   preflight:
     fail_on_error: true
 
+# Release notes come from docs/releases/<tag>.md (see the release workflow),
+# so GoReleaser does not generate a commit list.
 changelog:
-  disable: true
+  use: git
