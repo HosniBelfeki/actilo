@@ -45,4 +45,4 @@ The first version. Work started on 14 December 2026.
 - The dashboard API refuses cross-site browser requests and supports `ACTILO_API_TOKEN`. Traces redact secrets and are written with owner-only permissions.
 
 ### Settings
-- Settings use the `ACTILO_` prefix. Settings written with the earlier `GODIVE_` prefix are still read.
+- Every setting uses the `ACTILO_` prefix and can live in a `.env` file next to the binary or in the working folder. See `.env.example`.

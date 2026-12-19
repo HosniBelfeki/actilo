@@ -162,7 +162,6 @@ func Load(path string) (Config, error) {
 	if exe, err := os.Executable(); err == nil {
 		loadDotEnv(filepath.Join(filepath.Dir(exe), ".env"))
 	}
-	ApplyLegacyEnv()
 	cfg := Default()
 
 	if path != "" {
@@ -505,22 +504,5 @@ func applySpeechEnv(cfg *Config) {
 	}
 	if v := strings.TrimSpace(os.Getenv("ACTILO_STT_LANGUAGE")); v != "" {
 		cfg.STTLang = v
-	}
-}
-
-// ApplyLegacyEnv copies settings written with the project's former prefix
-// (GODIVE_*) to their ACTILO_* names when those are unset, so an older .env
-// keeps working after the rename.
-func ApplyLegacyEnv() {
-	const legacy = "GODIVE_"
-	for _, kv := range os.Environ() {
-		k, v, ok := strings.Cut(kv, "=")
-		if !ok || !strings.HasPrefix(k, legacy) || v == "" {
-			continue
-		}
-		name := "ACTILO_" + strings.TrimPrefix(k, legacy)
-		if os.Getenv(name) == "" {
-			_ = os.Setenv(name, v)
-		}
 	}
 }

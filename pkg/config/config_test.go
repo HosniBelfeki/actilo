@@ -1,7 +1,6 @@
 package config
 
 import (
-	"os"
 	"path/filepath"
 	"testing"
 )
@@ -89,20 +88,5 @@ func TestModeValidation(t *testing.T) {
 	t.Setenv("ACTILO_MODE", "warp")
 	if _, err := Load(""); err == nil {
 		t.Fatal("unknown mode must fail validation")
-	}
-}
-
-func TestLegacyEnvPrefixStillWorks(t *testing.T) {
-	t.Setenv("GODIVE_MODEL", "legacy/model")
-	t.Setenv("ACTILO_MODEL", "")
-	ApplyLegacyEnv()
-	if got := os.Getenv("ACTILO_MODEL"); got != "legacy/model" {
-		t.Fatalf("ACTILO_MODEL = %q, want the GODIVE_MODEL value", got)
-	}
-	t.Setenv("GODIVE_MODE", "guide")
-	t.Setenv("ACTILO_MODE", "drive")
-	ApplyLegacyEnv()
-	if got := os.Getenv("ACTILO_MODE"); got != "drive" {
-		t.Fatalf("an explicit ACTILO_MODE must win, got %q", got)
 	}
 }
