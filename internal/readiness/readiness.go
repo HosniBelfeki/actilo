@@ -123,6 +123,9 @@ func Run(ctx context.Context, cfg config.Config, opt Options) Report {
 	}
 	if err != nil {
 		fix := "Use --driver mock to try Actilo without a desktop, or run the Docker sandbox: docker compose up --build"
+		if runtime.GOOS == "darwin" {
+			fix = "Actilo uses the screencapture, osascript and open tools that ship with macOS. Check they are on PATH, or use --driver mock."
+		}
 		if runtime.GOOS == "linux" {
 			fix = "Start an X11 session (or Xvfb) and set DISPLAY, or run the Docker sandbox: docker compose up --build"
 		}
@@ -130,6 +133,17 @@ func Run(ctx context.Context, cfg config.Config, opt Options) Report {
 	} else {
 		r.Driver = drv.Capabilities().Name
 		add(Check{ID: "driver", Severity: OK, Message: "Desktop driver " + r.Driver + " is ready."})
+		if p, ok := drv.(interface {
+			MissingPermissions(context.Context) []string
+		}); ok {
+			if missing := p.MissingPermissions(ctx); len(missing) > 0 {
+				add(Check{ID: "macos_permissions", Severity: Warn,
+					Message: "macOS has not granted " + strings.Join(missing, " and ") + " to the app that runs Actilo.",
+					Fix:     "Open System Settings > Privacy & Security, turn on " + strings.Join(missing, " and ") + " for your terminal (or the Actilo app), then quit and reopen it."})
+			} else {
+				add(Check{ID: "macos_permissions", Severity: OK, Message: "Screen Recording and Accessibility are granted."})
+			}
+		}
 	}
 
 	// Trace folder.

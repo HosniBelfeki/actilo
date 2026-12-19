@@ -47,7 +47,7 @@ func main() {
 	hud.Version = version
 
 	if len(os.Args) < 2 {
-		if runtime.GOOS == "windows" {
+		if runtime.GOOS == "windows" || runtime.GOOS == "darwin" {
 			if err := cmdPilot(ctx, nil); err != nil {
 				fmt.Fprintf(os.Stderr, "error: %v\n", err)
 				os.Exit(1)
@@ -293,8 +293,12 @@ func cmdPilot(ctx context.Context, args []string) error {
 		return err
 	}
 
-	fmt.Printf("Actilo Pilot is on (%s / %s, mode %s)\nPress Ctrl+Shift+Space to talk. Press Esc twice anywhere to stop.\n",
-		brain.Name(), cfg.Model, cfg.Mode)
+	keysHint := "Press Ctrl+Shift+Space to talk. Press Esc twice anywhere to stop."
+	if runtime.GOOS != "windows" {
+		keysHint = "Use the mic button in the pill to talk, and its stop button to stop."
+	}
+	fmt.Printf("Actilo Pilot is on (%s / %s, mode %s)\n%s\n",
+		brain.Name(), cfg.Model, cfg.Mode, keysHint)
 
 	ui, uiErr := desktop.Start(runCtx, desktop.Options{
 		PillURL: pillURL,
@@ -435,6 +439,22 @@ func launchFloatingPill(pillURL string) {
 			}
 		}
 		_ = exec.Command("cmd", "/c", "start", "", pillURL).Start()
+		return
+	}
+	if runtime.GOOS == "darwin" {
+		// A Chromium browser in app mode gives the pill its own small window.
+		for _, p := range []string{
+			"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+			"/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+			"/Applications/Brave Browser.app/Contents/MacOS/Brave Browser",
+		} {
+			if _, err := os.Stat(p); err == nil {
+				if exec.Command(p, "--app="+pillURL, "--window-size=780,128", "--window-position=330,40").Start() == nil {
+					return
+				}
+			}
+		}
+		_ = exec.Command("open", pillURL).Start()
 		return
 	}
 	if _, err := exec.LookPath("xdg-open"); err == nil {
