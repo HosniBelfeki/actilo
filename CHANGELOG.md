@@ -1,0 +1,48 @@
+# Changelog
+
+All notable changes to Actilo. The project follows [Semantic Versioning](https://semver.org/): until 1.0.0, minor versions may change the protocol and the settings.
+
+## 0.1.0 (unreleased)
+
+The first version. Work started on 14 December 2026.
+
+### The agent
+- Sees the screen, plans with the model you choose and acts: click, type, scroll, drag, open apps and links. The model writes one short command per line, and each line runs as soon as it arrives.
+- Four modes: Drive, Background (your pointer is given back), Guide (points and explains, never acts) and Dry run (shows the plan, changes nothing). `--mode`, `ACTILO_MODE`, or the pill.
+- Steering: type or say a new note while a task runs and the current turn is redirected.
+- Instant shortcuts: simple requests in English and French ("scroll down", "new tab") run locally with no model call.
+- Decision lane: an offline risk heuristic, or an optional fast model that fails closed.
+- Routines: save a successful run from its trace and replay it later; every step passes the safety gate again.
+- Runs cannot hang: a silent model ends the turn after 45 s (`ACTILO_STREAM_IDLE_TIMEOUT`), a task stops after 5 minutes (`ACTILO_RUN_TIMEOUT`), and the same steps repeated three times stop the run.
+
+### Models
+- OpenAI, Anthropic, Google Gemini and Gemini Live, OpenRouter, Vercel AI Gateway, Ollama, and an offline demo model. Each provider reads only its own key variable.
+- Model picker in the pill with each provider's live model list; the choice is remembered in `~/.actilo/model.json` (never a key).
+- DeepSeek V4.1 sometimes answers in its own tool-call markup (`<｜DSML｜ invoke ...>`); the commands inside are read and the wrapper lines ignored.
+
+### Voice
+- Spoken replies with Phonon, an on-device text-to-speech model that runs on the CPU (`docker compose --profile voice up -d tts`). Answers, approvals and errors are read aloud; secrets are masked first. Any OpenAI-compatible speech server works (`ACTILO_TTS_URL`, `ACTILO_TTS_VOICE`). `POST /api/speak`, `GET /api/speech`.
+- Optional speech-to-text for the microphone (`ACTILO_STT_URL`): a spoken sentence is transcribed and handled like typed text, so voice works with models that cannot hear audio.
+
+### Desktop (Windows)
+- Actilo Pilot: a liquid-glass pill at the top of the screen and the Lens, a click-through layer that marks where Actilo is about to act. Ctrl+Shift+Space to talk, Esc twice to stop.
+- The pill shows a status line under the field (what Actilo is doing, the step count and the elapsed time) and never writes into your text.
+- On-screen labels are dark glass chips sized to their text, with a connector to the target. They stay on screen and never overlap each other or the Lens caption. The dashboard and the desktop share one renderer (`ui/src/core/marks.ts`).
+- Apps open by the name you say: built-in apps, any Start menu app, programs on PATH or registered with Windows.
+- Actilo's own windows are excluded from screen capture, so the model never sees them. The overlays stay one pixel shorter than the screen so the taskbar stays visible.
+- `Start-Actilo.bat` starts Pilot without a console window; logs go to `~/.actilo/logs/pilot.log`.
+
+### Sandbox and integration
+- Docker sandbox: a virtual Linux desktop (Xvfb, openbox) and the live dashboard, published on 127.0.0.1 only.
+- Versioned protocol (`pkg/protocol`, `protocol/actilo-protocol.v1.json`), an MCP server (`actilo mcp`), a TypeScript SDK (`@actilo/sdk`) and a Python SDK (`actilo-sdk`).
+- `actilo doctor`, `actilo models`, `actilo privacy`, and JSONL traces with `actilo replay`.
+
+### Security
+- Approval before risky steps: sending, deleting, paying, typing secrets, dangerous shortcuts, installers, scripts and shortcuts (`.exe`, `.msi`, `.vbs`, `.js`, `.hta`, `.lnk`...), and opening a shell or system tool (`powershell`, `cmd`, `regedit`, `wsl`...).
+- Typed destructive commands need approval, including PowerShell forms (`Remove-Item -Recurse`, `irm ... | iex`, `reg delete`).
+- `open` refuses link schemes (`ms-msdt:`, `search-ms:`, `file:`), which could skip the link allowlist.
+- Egress allowlist: Actilo only contacts the model and speech hosts you configured.
+- The dashboard API refuses cross-site browser requests and supports `ACTILO_API_TOKEN`. Traces redact secrets and are written with owner-only permissions.
+
+### Settings
+- Settings use the `ACTILO_` prefix. Settings written with the earlier `GODIVE_` prefix are still read.
