@@ -37,6 +37,16 @@ https://github.com/user-attachments/assets/a0566fb4-286e-46f7-91e4-3c19027297ef
 
 <p align="center"><sub>A real session on Windows 11: you ask out loud, Actilo works in the app and answers. Turn the sound on.</sub></p>
 
+<h3 align="center">The pill and the Lens</h3>
+
+<p align="center">A small bar to talk or type, and a layer that marks exactly where Actilo is about to act.</p>
+
+<p align="center">
+  <img src="docs/media/actilo-pill-lens.gif" width="720" alt="Actilo exports a report as PDF: the request is typed into the pill, the orb spins while it plans, the Lens opens the File menu, clicks Export as PDF and then Export, and the pill ends on a lime check with a Saved toast.">
+  <br>
+  <sub>The pill and the Lens at work, drawn from Actilo's own UI styles on a sample app.</sub>
+</p>
+
 <p align="center">
   <a href="#quick-start">Quick start</a> ·
   <a href="#why-actilo">Why Actilo</a> ·
@@ -275,11 +285,7 @@ Full reference: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#command-language).
 
 ## The desktop UI
 
-<p align="center">
-  <img src="docs/media/actilo-pill-lens.gif" width="720" alt="Actilo exports a report as PDF: the request is typed into the pill, the orb spins while it plans, the Lens opens the File menu, clicks Export as PDF and then Export, and the pill ends on a lime check with a Saved toast.">
-  <br>
-  <sub>The pill and the Lens at work, drawn from Actilo's own UI styles on a sample app.</sub>
-</p>
+The animation of the pill and the Lens is near the top of this page.
 
 The pill, the Lens layer and the dashboard are written in TypeScript (`ui/src`) and compiled into `internal/hud/static/js`, which is embedded in the binary. No Node.js is needed to run Actilo; you need it only to change the UI:
 
