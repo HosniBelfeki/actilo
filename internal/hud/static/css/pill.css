@@ -366,3 +366,162 @@ body.standalone .glass-pill {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* ============================================================ Actilo live states
+   Ink glass with one Signal lime accent. The orb says what Actilo is doing at a
+   glance: the lime cursor at rest, voice bars while listening, a spinning arc
+   while planning, a tap and a ripple on every click while working, amber "!"
+   for an approval, a lime check when done. The progress line under the status
+   shimmers while it works and fills when it is done. */
+
+:root {
+  --lg-tint: rgba(12, 14, 18, 0.58);
+  --lg-tint-strong: rgba(12, 14, 18, 0.7);
+}
+.glass-pill {
+  background:
+    linear-gradient(135deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.03) 42%, rgba(197, 242, 58, 0.035) 100%),
+    var(--lg-tint);
+}
+.glass-pill.is-running::after { animation-duration: 2.8s; }
+
+/* the orb */
+.orb {
+  background: radial-gradient(circle at 35% 28%, #2b3039, #12151a 76%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), inset 0 0 0 1px rgba(255, 255, 255, 0.08), 0 2px 8px rgba(0, 0, 0, 0.35);
+  transition: transform 0.35s var(--lg-spring), background 0.35s ease, box-shadow 0.35s ease;
+}
+.orb > * { position: absolute; pointer-events: none; }
+.orb-ring { inset: 3px; border-color: rgba(255, 255, 255, 0.16); }
+.orb-cursor {
+  width: 20px;
+  height: 20px;
+  fill: var(--c);
+  stroke: var(--c);
+  stroke-width: 1.3;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.55));
+  transform: translate(1px, 1px);
+  transition: transform 0.35s var(--lg-spring), opacity 0.2s ease, fill 0.3s ease, stroke 0.3s ease;
+}
+.orb-spin {
+  inset: 0;
+  border-radius: 50%;
+  opacity: 0;
+  background: conic-gradient(from 0deg, transparent 0 55%, var(--c) 92%, transparent 100%);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px));
+  transition: opacity 0.3s ease;
+}
+.orb-ripple { inset: 0; border-radius: 50%; border: 2px solid var(--c); opacity: 0; }
+.orb-wave {
+  display: flex;
+  align-items: center;
+  gap: 2.5px;
+  height: 18px;
+  opacity: 0;
+  transform: scale(0.5);
+  transition: opacity 0.2s ease, transform 0.35s var(--lg-spring);
+}
+.orb-wave i {
+  width: 3px;
+  height: calc(7px + var(--level, 0.25) * 11px);
+  border-radius: 3px;
+  background: var(--c);
+  animation: orb-wave 0.9s ease-in-out infinite;
+  transition: height 0.08s linear;
+}
+.orb-wave i:nth-child(2) { animation-delay: -0.2s; }
+.orb-wave i:nth-child(3) { animation-delay: -0.45s; }
+.orb-wave i:nth-child(4) { animation-delay: -0.65s; }
+.orb-check, .orb-alert {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: #0e1014;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0;
+  transform: scale(0.6);
+  transition: opacity 0.2s ease, transform 0.35s var(--lg-spring);
+}
+.orb-check path { stroke-dasharray: 16; stroke-dashoffset: 16; }
+
+/* listening: voice bars replace the cursor */
+.glass-pill[data-state="listening"] .orb-cursor { opacity: 0; transform: scale(0.4); }
+.glass-pill[data-state="listening"] .orb-wave { opacity: 1; transform: none; }
+
+/* planning: a lime arc spins around the orb */
+.glass-pill[data-state="thinking"] { --c: #c5f23a; }
+.glass-pill[data-state="thinking"] .orb-spin { opacity: 1; animation: orb-spin 0.9s linear infinite; }
+.glass-pill[data-state="thinking"] .orb-cursor { opacity: 0.55; }
+
+/* working: the cursor taps and a ripple goes out on every click */
+.glass-pill.tap .orb-cursor { animation: orb-tap 0.5s var(--lg-spring); }
+.glass-pill.tap .orb-ripple { animation: orb-ripple 0.7s ease-out; }
+
+/* approval: amber orb with a "!" */
+.glass-pill[data-state="approval"] .orb { background: radial-gradient(circle at 35% 28%, #fde68a, #f59e0b 80%); animation: orb-pulse 1.4s ease-in-out infinite; }
+.glass-pill[data-state="approval"] .orb-cursor { opacity: 0; transform: scale(0.4); }
+.glass-pill[data-state="approval"] .orb-alert { opacity: 1; transform: none; }
+
+/* done: lime orb with a check that draws itself */
+.glass-pill[data-state="done"] { --c: #c5f23a; }
+.glass-pill[data-state="done"] .orb { background: radial-gradient(circle at 35% 28%, #ecff9e, #a6d81c 80%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 0 18px rgba(197, 242, 58, 0.55); }
+.glass-pill[data-state="done"] .orb-cursor { opacity: 0; transform: scale(0.4); }
+.glass-pill[data-state="done"] .orb-check { opacity: 1; transform: none; }
+.glass-pill[data-state="done"] .orb-check path { animation: orb-draw 0.45s 0.1s ease-out forwards; }
+
+/* stopped: red orb with a "!" */
+.glass-pill[data-state="error"] .orb { background: radial-gradient(circle at 35% 28%, #fecaca, #ef4444 80%); }
+.glass-pill[data-state="error"] .orb-cursor { opacity: 0; transform: scale(0.4); }
+.glass-pill[data-state="error"] .orb-alert { opacity: 1; transform: none; }
+
+/* the progress line */
+.status { position: relative; margin-bottom: 8px; }
+.st-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -4px;
+  height: 2px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+.st-progress i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 38%;
+  border-radius: 2px;
+  background: linear-gradient(90deg, transparent, var(--c), transparent);
+}
+.glass-pill[data-state="thinking"] .st-progress,
+.glass-pill[data-state="working"] .st-progress,
+.glass-pill[data-state="done"] .st-progress { opacity: 1; }
+.glass-pill[data-state="thinking"] .st-progress i,
+.glass-pill[data-state="working"] .st-progress i { animation: st-indeterminate 1.3s ease-in-out infinite; }
+.glass-pill[data-state="done"] .st-progress i { width: 100%; background: var(--c); animation: st-fill 0.5s ease-out; }
+
+/* the send button: lime with an ink arrow */
+.send { color: #0e1014; background: radial-gradient(circle at 35% 28%, #ecff9e, #c5f23a 75%); box-shadow: 0 2px 10px rgba(197, 242, 58, 0.35), inset 0 -1px 0 rgba(0, 0, 0, 0.12); }
+
+@keyframes orb-spin { to { transform: rotate(360deg); } }
+@keyframes orb-wave { 0%, 100% { transform: scaleY(0.45); } 50% { transform: scaleY(1); } }
+@keyframes orb-tap { 0% { transform: translate(1px, 1px); } 35% { transform: translate(2.5px, 2.5px) scale(0.82); } 100% { transform: translate(1px, 1px); } }
+@keyframes orb-ripple { from { opacity: 0.9; transform: scale(0.85); } to { opacity: 0; transform: scale(1.75); } }
+@keyframes orb-pulse { 50% { box-shadow: 0 0 0 5px rgba(251, 191, 36, 0.22), 0 0 18px rgba(251, 191, 36, 0.5); } }
+@keyframes orb-draw { to { stroke-dashoffset: 0; } }
+@keyframes st-indeterminate { from { transform: translateX(-100%); } to { transform: translateX(270%); } }
+@keyframes st-fill { from { transform: scaleX(0); transform-origin: left; } to { transform: scaleX(1); transform-origin: left; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .orb-wave i, .orb-spin, .st-progress i { animation: none !important; }
+  .glass-pill[data-state="thinking"] .orb-spin { opacity: 0.8; }
+  .orb-check path { stroke-dashoffset: 0; }
+}

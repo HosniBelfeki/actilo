@@ -13,7 +13,12 @@
     <div class="row">
       <button id="orb" class="orb" title="Actilo · drag to move" aria-label="Actilo">
         <span class="orb-ring" aria-hidden="true"></span>
-        <svg class="orb-g" viewBox="0 0 20 20" aria-hidden="true"><path d="M7 4.5v11l2.6-2.4 1.8 3.7 1.9-.9-1.8-3.6h3.6Z"/></svg>
+        <span class="orb-spin" aria-hidden="true"></span>
+        <span class="orb-ripple" aria-hidden="true"></span>
+        <svg class="orb-cursor" viewBox="0 0 20 20" aria-hidden="true"><path d="M7 4.5v11l2.6-2.4 1.8 3.7 1.9-.9-1.8-3.6h3.6Z"/></svg>
+        <span class="orb-wave" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+        <svg class="orb-check" viewBox="0 0 20 20" aria-hidden="true"><path d="m5.5 10.4 3 3 6-6.6"/></svg>
+        <svg class="orb-alert" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 5.5v5.2"/><circle cx="10" cy="14.2" r=".5"/></svg>
       </button>
 
       <label class="field" id="field">
@@ -44,6 +49,7 @@
       <span class="st-dot" aria-hidden="true"></span>
       <span id="status-text" class="st-text"></span>
       <span id="status-meta" class="st-meta"></span>
+      <span class="st-progress" aria-hidden="true"><i></i></span>
     </div>
     <section id="panel" class="panel" hidden></section>
   </main>
