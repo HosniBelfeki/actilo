@@ -30,14 +30,9 @@ One Go binary. Any model. Four modes. Safety rules written in code, not in a pro
 
 <h3 align="center">Watch the 52-second demo</h3>
 
-<!-- INLINE VIDEO: GitHub plays a video inside the README only when it is uploaded through GitHub.
-     Edit this file on github.com, drag docs/media/actilo-launch.mp4 into the editor, and replace the
-     <p> block below with the https://github.com/user-attachments/assets/... line GitHub inserts. -->
-<p align="center">
-  <a href="docs/media/actilo-launch.mp4"><img src="docs/media/actilo-launch-poster.jpg" width="720" alt="Play the 52-second video: a real Actilo session on Windows 11. You ask out loud, Actilo works in Calculator and answers 441, then a 15 percent tip of 13.35."></a>
-  <br>
-  <sub>A real session on Windows 11: you ask out loud, Actilo works in the app and answers.</sub>
-</p>
+https://github.com/user-attachments/assets/a0566fb4-286e-46f7-91e4-3c19027297ef
+
+<p align="center"><sub>A real session on Windows 11: you ask out loud, Actilo works in the app and answers. Turn the sound on.</sub></p>
 
 <p align="center">
   <a href="#quick-start">Quick start</a> ·
