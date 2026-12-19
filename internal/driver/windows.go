@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"image"
+	"os"
 	"runtime"
 	"strings"
 	"sync"
@@ -469,7 +470,9 @@ func makeFramelessRoundedTopMost(hwnd uintptr) {
 	y := 14
 	// HWND_TOPMOST = -1; SWP_FRAMECHANGED | SWP_NOACTIVATE = 0x0030
 	procSetWindowPos.Call(hwnd, ^uintptr(0), uintptr(x), uintptr(y), uintptr(w), uintptr(h), 0x0030)
-	procSetWindowDisplayAffinity.Call(hwnd, wdaExcludeFromCapture)
+	if os.Getenv("ACTILO_SHOW_UI_IN_CAPTURE") != "1" {
+		procSetWindowDisplayAffinity.Call(hwnd, wdaExcludeFromCapture)
+	}
 
 	rgn, _, _ := procCreateRoundRectRgn.Call(0, 0, uintptr(w+1), uintptr(h+1), 28, 28)
 	if rgn != 0 {

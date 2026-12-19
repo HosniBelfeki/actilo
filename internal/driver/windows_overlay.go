@@ -6,6 +6,7 @@ import (
 	"context"
 	"image/color"
 	"math"
+	"os"
 	"runtime"
 	"strconv"
 	"strings"
@@ -201,8 +202,11 @@ func (o *windowsOverlay) Run(ctx context.Context) {
 	}
 	defer procDestroyWindow.Call(hwnd)
 
-	// Make overlay invisible to BitBlt / ScreenCapture so the AI model sees clean UI!
-	_, _, _ = procSetWindowDisplayAffinity.Call(hwnd, wdaExcludeFromCapture)
+	// Keep the overlay out of the screenshots the model sees, unless a demo is
+	// being recorded (ACTILO_SHOW_UI_IN_CAPTURE=1).
+	if os.Getenv("ACTILO_SHOW_UI_IN_CAPTURE") != "1" {
+		_, _, _ = procSetWindowDisplayAffinity.Call(hwnd, wdaExcludeFromCapture)
+	}
 	procShowWindow.Call(hwnd, swShowNA)
 
 	ticker := time.NewTicker(40 * time.Millisecond)

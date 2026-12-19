@@ -10,6 +10,9 @@ import (
 	"encoding/json"
 	"io/fs"
 	"net/http"
+	"os"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -505,7 +508,7 @@ func (s *Server) broadcastLoop(ctx context.Context) {
 		s.mu.Unlock()
 	}()
 
-	frameTicker := time.NewTicker(450 * time.Millisecond)
+	frameTicker := time.NewTicker(frameInterval())
 	defer frameTicker.Stop()
 
 	for {
@@ -603,4 +606,14 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(v)
+}
+
+// frameInterval is how often the dashboard's live screen refreshes:
+// ACTILO_FRAME_MS milliseconds (80 to 2000), 450 by default. A lower value
+// is smoother and costs more CPU, which suits recording a demo.
+func frameInterval() time.Duration {
+	if v, err := strconv.Atoi(strings.TrimSpace(os.Getenv("ACTILO_FRAME_MS"))); err == nil && v >= 80 && v <= 2000 {
+		return time.Duration(v) * time.Millisecond
+	}
+	return 450 * time.Millisecond
 }
