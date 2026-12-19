@@ -1,1 +1,20 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Actilo"><rect width="64" height="64" rx="16" fill="#0E1014"/><circle cx="26" cy="21" r="10" fill="none" stroke="#C5F23A" stroke-width="2.6" opacity="0.55"/><circle cx="26" cy="21" r="4.2" fill="#C5F23A"/><path d="M26 21 L26 49 L33.5 42 L38.5 52.5 L43.5 50.3 L38.6 40 L48.5 40 Z" fill="#F5F4EF" stroke="#F5F4EF" stroke-width="2.4" stroke-linejoin="round"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" role="img" aria-label="Actilo"><defs>
+<linearGradient id="mbody" x1="0.15" y1="0.05" x2="0.85" y2="0.95"><stop offset="0" stop-color="#E9FF8F"/><stop offset="0.5" stop-color="#BDEB2C"/><stop offset="1" stop-color="#86BC14"/></linearGradient>
+<radialGradient id="mtile" cx="0.35" cy="0.25" r="0.9"><stop offset="0" stop-color="#2B3039"/><stop offset="1" stop-color="#0E1014"/></radialGradient>
+<radialGradient id="mwhite" cx="0.35" cy="0.3" r="0.75"><stop offset="0" stop-color="#FFFFFF"/><stop offset="0.6" stop-color="#F1F2EA"/><stop offset="1" stop-color="#D3D6C8"/></radialGradient>
+<filter id="mclay" filterUnits="userSpaceOnUse" x="0" y="0" width="100" height="100">
+<feGaussianBlur in="SourceAlpha" stdDeviation="2.6" result="b"/>
+<feOffset in="b" dx="-2.6" dy="-3.2" result="o1"/><feComposite in="SourceAlpha" in2="o1" operator="out" result="de"/>
+<feFlood flood-color="#3D6600" flood-opacity="0.55"/><feComposite in2="de" operator="in" result="d"/>
+<feOffset in="b" dx="2.4" dy="3" result="o2"/><feComposite in="SourceAlpha" in2="o2" operator="out" result="le"/>
+<feFlood flood-color="#FFFFFF" flood-opacity="0.75"/><feComposite in2="le" operator="in" result="l"/>
+<feMerge><feMergeNode in="SourceGraphic"/><feMergeNode in="d"/><feMergeNode in="l"/></feMerge>
+</filter>
+<filter id="mmark" filterUnits="userSpaceOnUse" x="0" y="0" width="100" height="100">
+<feGaussianBlur in="SourceAlpha" stdDeviation="1" result="b"/>
+<feOffset in="b" dx="-0.9" dy="-1.1" result="o"/><feComposite in="SourceAlpha" in2="o" operator="out" result="e"/>
+<feFlood flood-color="#7A7E70" flood-opacity="0.6"/><feComposite in2="e" operator="in" result="d"/>
+<feMerge><feMergeNode in="SourceGraphic"/><feMergeNode in="d"/></feMerge>
+</filter>
+<filter id="mdrop" filterUnits="userSpaceOnUse" x="0" y="0" width="100" height="100"><feGaussianBlur stdDeviation="4.5"/></filter>
+</defs><rect width="100" height="100" rx="23" fill="url(#mtile)"/><rect x="0.6" y="0.6" width="98.8" height="98.8" rx="22.5" fill="none" stroke="#FFFFFF" stroke-opacity="0.08" stroke-width="1.2"/><path d="M41 31 L41 75 L51.2 66.3 L58.5 81.8 L66.3 78.4 L59.3 63.1 L72.8 63.1 Z" fill="#000" opacity="0.55" filter="url(#mdrop)" transform="translate(2.5 5)"/><g filter="url(#mclay)"><path d="M41 31 L41 75 L51.2 66.3 L58.5 81.8 L66.3 78.4 L59.3 63.1 L72.8 63.1 Z" fill="url(#mbody)" stroke="url(#mbody)" stroke-width="9" stroke-linejoin="round"/></g><path d="M30.04 24.92 L24.4 22.87 M33.34 20.63 L29.9 15.72 M38.5 19 L38.5 13" fill="none" stroke="#000" stroke-opacity="0.5" stroke-width="4.4" stroke-linecap="round" filter="url(#mdrop)" transform="translate(1.2 2.4)"/><g filter="url(#mmark)"><path d="M30.04 24.92 L24.4 22.87 M33.34 20.63 L29.9 15.72 M38.5 19 L38.5 13" fill="none" stroke="url(#mwhite)" stroke-width="4.4" stroke-linecap="round"/></g></svg>

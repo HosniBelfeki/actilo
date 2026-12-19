@@ -10,20 +10,20 @@ Tagline: *Talk to your PC. It does the work.*
 
 ## Idea
 
-The cursor is the agent. The lime ring around its tip is the click: the moment Actilo acts. The same lime dot is the dot of the **i** in the wordmark, so the logo and the name share one sign.
+The cursor is the agent. The icon is a soft 3D clay cursor in Signal lime on an Ink tile: matte, rounded, lit from the top left, with a soft shadow beneath it. Three short white clay marks at its tip are the click: the moment Actilo acts. The lime dot on the **i** of the wordmark carries the same signal.
 
 ## Logo files
 
 | File | Use |
 | --- | --- |
-| `actilo-mark.svg` | The mark on its Ink tile: avatars, the dashboard, sizes from 32 px |
-| `favicon.svg` | 16 to 32 px: a lime cursor on Ink, no ring |
-| `actilo-wordmark-dark.svg` | Mark and name on dark grounds |
-| `actilo-wordmark-light.svg` | Mark and name on light grounds (the i dot keeps a thin Ink ring) |
-| `actilo-app-icon.svg` | 1024 px app icon for the taskbar and installers |
+| `actilo-app-icon.svg` | 1024 px app icon: the full clay icon, for the taskbar, installers and stores |
+| `actilo-mark.svg` | The same icon for avatars and the dashboard, from 48 px |
+| `favicon.svg` | 16 to 32 px: a flat lime cursor on Ink, no click marks and no shading |
+| `actilo-wordmark-dark.svg` | Icon and name on dark grounds |
+| `actilo-wordmark-light.svg` | Icon and name on light grounds (the i dot keeps a thin Ink ring) |
 | `actilo-social-card.svg` | 1280 x 640 social preview (export to PNG for GitHub) |
 
-Keep clear space around the mark of one quarter of its width. Do not recolor, stretch, outline, rotate or add shadows to the mark. Below 32 px use `favicon.svg`.
+All of them are generated from one source, so they always match. Keep clear space around the icon of one quarter of its width. Do not recolor, stretch, rotate or redraw the cursor. Below 48 px use `favicon.svg`: the clay shading and the click marks need room to read.
 
 ## Colors
 
