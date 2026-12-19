@@ -77,6 +77,15 @@ Or double-click `Start-Actilo.bat` (no console window). Pilot shows two things, 
 
 Press **Ctrl+Shift+Space** to talk. Press **Esc twice** anywhere to stop. Quit from the pill's **⋯** menu; that also stops the engine. Logs go to `~/.actilo/logs/pilot.log`. Actilo's own windows are excluded from screen capture, so the model never sees them.
 
+**macOS** (preview): the same Pilot on your Mac. Build it with Go, or cross-compile it from any OS (`GOOS=darwin GOARCH=arm64 go build ./cmd/actilo`).
+
+```bash
+actilo doctor
+actilo pilot --mode dry-run
+```
+
+macOS asks for two permissions for the app you run Actilo from (Terminal, iTerm...): **Screen Recording** and **Accessibility**, in System Settings > Privacy & Security. Quit and reopen that app after you grant them. The first shortcut also asks to let it control System Events. `actilo doctor` tells you which one is missing. The pill opens in a small browser window; use its mic and stop buttons (the global hotkeys are Windows-only for now). Use **cmd** shortcuts: Actilo tells the model it is on a Mac.
+
 **Pick a model**
 
 ```bash
@@ -159,7 +168,7 @@ Actilo is the open, local alternative to the computer-use agents that the big AI
 | | **Actilo** | OpenAI Skydive | Perplexity Personal Computer | Claude computer use (Anthropic) | Gemini computer use (Google) | Freefall |
 | --- | --- | --- | --- | --- | --- | --- |
 | What it is | Voice and screen agent for your desktop | Agent inside the ChatGPT desktop app | Agent inside the Perplexity app | Tool in the Claude API: your app runs the actions | Tool in the Gemini API: your app runs the actions | Voice and screen agent |
-| Platforms | Windows 10 and 11; Linux in a Docker sandbox | macOS 26 or later; Windows 10 (2004) or later | macOS 15 or later; Windows 10 and 11 | Any environment you build | Any environment you build | macOS 14 or later; Windows and Linux in preview |
+| Platforms | Windows 10 and 11; macOS 13 or later (preview); Linux in a Docker sandbox | macOS 26 or later; Windows 10 (2004) or later | macOS 15 or later; Windows 10 and 11 | Any environment you build | Any environment you build | macOS 14 or later; Windows and Linux in preview |
 | Models | OpenAI, Anthropic, Gemini, OpenRouter, Vercel AI Gateway, Ollama (local) | OpenAI | Perplexity's choice; local models on Apple silicon | Claude | Gemini | OpenAI, Anthropic, Gemini, OpenRouter, DeepSeek, local |
 | Source code | Open, MIT | Closed | Closed | Closed (API) | Closed (API) | Open, MIT |
 | Access | Free; your key or a local model | ChatGPT Pro or Business Premium | Perplexity account | API key | API key | Free; your key or a local model |
@@ -247,7 +256,7 @@ The pill, the Lens layer and the dashboard are written in TypeScript (`ui/src`) 
 cd ui && npm install && npm run build
 ```
 
-On Windows, `internal/desktop` hosts the pages in frameless WebView2 windows: the pill gets Windows acrylic behind it, the Lens layer is transparent and click-through. If WebView2 is missing, Pilot opens the pill in a browser window instead. The Lens design and its ten states: [site/companion.html](site/companion.html).
+On Windows, `internal/desktop` hosts the pages in frameless WebView2 windows: the pill gets Windows acrylic behind it, the Lens layer is transparent and click-through. If WebView2 is missing, Pilot opens the pill in a browser window instead. On macOS the pill opens in a small Chrome, Edge or Brave app window, or in your default browser. The Lens design and its ten states: [site/companion.html](site/companion.html).
 
 ## Project layout
 
@@ -262,7 +271,7 @@ internal/egress   Host allowlist for model traffic
 internal/redact   Secret redaction for traces and logs
 internal/routine  Saved, replayable step lists
 internal/readiness  doctor checks
-internal/driver   Windows (UIA), X11 and sandbox drivers
+internal/driver   Windows (UIA), macOS, X11 and sandbox drivers
 internal/hud      Dashboard, REST, SSE and WebSocket API (serves the UI)
 internal/desktop  Windows pill and Lens layer (WebView2, acrylic, click-through)
 ui                TypeScript source of the pill, Lens and dashboard
@@ -276,7 +285,7 @@ brand             Logo, icons and brand guide
 
 ## Contributing
 
-Pull requests are welcome: drivers (macOS, Wayland), providers, safety rules, instant shortcuts in more languages, and SDK improvements. Start with [CONTRIBUTING.md](CONTRIBUTING.md).
+Pull requests are welcome: drivers (a native macOS pill, Wayland), providers, safety rules, instant shortcuts in more languages, and SDK improvements. Start with [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
