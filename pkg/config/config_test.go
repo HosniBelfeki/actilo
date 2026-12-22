@@ -1,11 +1,38 @@
 package config
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 )
+
+// TestMain keeps the tests away from the settings of the person running them:
+// Load reads ~/.actilo/.env, which holds real keys on a computer with Actilo.
+func TestMain(m *testing.M) {
+	os.Exit(runIsolated(m))
+}
+
+func runIsolated(m *testing.M) int {
+	home, err := os.MkdirTemp("", "actilo-config-test-")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "create a test home:", err)
+		return 1
+	}
+	defer os.RemoveAll(home)
+	for _, kv := range os.Environ() {
+		k, _, _ := strings.Cut(kv, "=")
+		if strings.HasPrefix(k, "ACTILO_") || strings.HasSuffix(k, "_API_KEY") {
+			_ = os.Unsetenv(k)
+		}
+	}
+	if err := os.Setenv("ACTILO_HOME", home); err != nil {
+		fmt.Fprintln(os.Stderr, "set ACTILO_HOME:", err)
+		return 1
+	}
+	return m.Run()
+}
 
 func TestLoadDefaultsAndEnvOverride(t *testing.T) {
 	t.Setenv("ACTILO_PROVIDER", "openrouter")
@@ -43,7 +70,7 @@ func TestSaveNeverWritesAPIKey(t *testing.T) {
 		t.Fatalf("Load() error = %v", err)
 	}
 	if loaded.APIKey != "" {
-		t.Fatalf("expected APIKey not persisted on disk, got %q", loaded.APIKey)
+		t.Fatal("the API key was written to disk") // never print the value
 	}
 }
 
@@ -102,6 +129,11 @@ func TestEnsureUserEnv(t *testing.T) {
 	data, err := os.ReadFile(path)
 	if err != nil || !strings.Contains(string(data), "# OPENAI_API_KEY=") {
 		t.Fatalf("template not written: %v %q", err, data)
+	}
+	for _, k := range []string{"ACTILO_TTS_URL", "ACTILO_TTS_VOICE", "ACTILO_STT_URL", "ACTILO_STT_MODEL", "ACTILO_STT_API_KEY"} {
+		if !strings.Contains(string(data), "\n# "+k+"=") {
+			t.Errorf("the settings template does not mention %s", k)
+		}
 	}
 	if err := os.WriteFile(path, []byte("OPENAI_API_KEY=x\n"), 0o600); err != nil {
 		t.Fatal(err)
