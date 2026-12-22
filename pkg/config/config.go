@@ -496,7 +496,8 @@ const userEnvTemplate = `# Actilo settings. Uncomment the line for your model pr
 # ACTILO_PROVIDER=
 # ACTILO_MODEL=
 #
-# Optional: spoken replies. Actilo needs a speech server running at this address.
+# Optional: spoken replies. The easy way is "Install local voice" in the pill's
+# More menu. To use a speech server instead, set its address.
 # The voice is "default" or a name from http://127.0.0.1:8880/v1/audio/voices
 # ACTILO_TTS_URL=http://127.0.0.1:8880/v1
 # ACTILO_TTS_VOICE=default

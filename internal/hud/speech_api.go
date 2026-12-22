@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/HosniBelfeki/actilo/internal/phonon"
 )
 
 // handleSpeak reads a short text aloud through the configured speech server
@@ -18,7 +20,7 @@ func (s *Server) handleSpeak(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !s.speech.TTSConfigured() {
-		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "Speech is off. Set ACTILO_TTS_URL to a Phonon or OpenAI-compatible speech server."})
+		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "Speech is off. Install the local voice, or set ACTILO_TTS_URL to an OpenAI-compatible speech server."})
 		return
 	}
 	var req struct {
@@ -62,17 +64,65 @@ func (s *Server) handleSpeak(w http.ResponseWriter, r *http.Request) {
 // handleSpeechStatus tells the UI whether Actilo can speak and listen.
 func (s *Server) handleSpeechStatus(w http.ResponseWriter, r *http.Request) {
 	ttsOK, reason := s.speech.TTSStatus(r.Context())
+	local := s.local.Status()
+	voice := s.speech.Voice()
+	if local.Installed {
+		voice = local.Voice
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"tts": map[string]any{
 			"configured": s.speech.TTSConfigured(),
 			"ready":      ttsOK,
 			"reason":     reason,
-			"voice":      s.speech.Voice(),
+			"voice":      voice,
 		},
+		"local": local,
 		"stt": map[string]any{
 			"configured": s.speech.STTConfigured(),
 		},
 	})
+}
+
+// handleLocalVoice installs or removes the voice on this computer (POST
+// {"action": "install"} or {"action": "remove"}). An install runs in the
+// background: follow it with GET /api/speech. Removing during an install
+// cancels it.
+func (s *Server) handleLocalVoice(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if s.local == nil {
+		writeJSON(w, http.StatusNotImplemented, map[string]any{"error": phonon.ErrUnsupported.Error()})
+		return
+	}
+	var req struct {
+		Action string `json:"action"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<10)).Decode(&req); err != nil {
+		http.Error(w, "action is required", http.StatusBadRequest)
+		return
+	}
+	var err error
+	switch req.Action {
+	case "install":
+		err = s.local.Start()
+	case "remove":
+		err = s.local.Remove()
+	default:
+		http.Error(w, "action must be install or remove", http.StatusBadRequest)
+		return
+	}
+	switch {
+	case errors.Is(err, phonon.ErrBusy): // already on its way
+	case errors.Is(err, phonon.ErrUnsupported):
+		writeJSON(w, http.StatusNotImplemented, map[string]any{"error": err.Error()})
+		return
+	case err != nil:
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusAccepted, s.local.Status())
 }
 
 // voiceAsText transcribes one spoken sentence with the speech-to-text server

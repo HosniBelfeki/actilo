@@ -18,6 +18,7 @@ import (
 
 	"github.com/HosniBelfeki/actilo/internal/agent"
 	"github.com/HosniBelfeki/actilo/internal/driver"
+	"github.com/HosniBelfeki/actilo/internal/phonon"
 	"github.com/HosniBelfeki/actilo/internal/provider"
 	"github.com/HosniBelfeki/actilo/internal/screen"
 	"github.com/HosniBelfeki/actilo/internal/speech"
@@ -37,6 +38,7 @@ type Server struct {
 	engine    *agent.Engine
 	processor screen.Processor
 	speech    *speech.Service
+	local     *phonon.Manager // nil until SetLocalVoice
 	upgrader  websocket.Upgrader
 
 	mu      sync.Mutex
@@ -78,6 +80,13 @@ func NewServer(cfg config.Config, drv driver.DesktopDriver, brain provider.Brain
 	return s
 }
 
+// SetLocalVoice lets the user install and use a voice on this computer. Call
+// it before the server starts.
+func (s *Server) SetLocalVoice(m *phonon.Manager) {
+	s.local = m
+	s.speech.UseLocal(m)
+}
+
 // TriggerUIEvent broadcasts a control event (such as "toggle_listen") to connected HUD clients.
 func (s *Server) TriggerUIEvent(kind string) {
 	s.broadcastJSON(map[string]any{
@@ -105,6 +114,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/voice", s.handleVoice)
 	mux.HandleFunc("/api/speak", s.handleSpeak)
 	mux.HandleFunc("/api/speech", s.handleSpeechStatus)
+	mux.HandleFunc("/api/speech/local", s.handleLocalVoice)
 	mux.HandleFunc("/api/steer", s.handleSteer)
 	mux.HandleFunc("/api/stop", s.handleStop)
 	mux.HandleFunc("/api/confirm", s.handleConfirm)

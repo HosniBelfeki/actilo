@@ -185,8 +185,10 @@ function showModeSheet() {
 function showMoreSheet() {
     if (sheet === "more")
         return closeSheet();
+    const local = localVoiceItem();
     const items = [
-        speechItem(),
+        ...(local && !speaker.available ? [] : [speechItem()]),
+        ...(local ? [local] : []),
         item("dashboard", "Open dashboard", "Live view, routines and readiness", () => { closeSheet(); host.open("/"); }),
         item("erase", "Clear memory", "Forget this session's earlier requests", () => { closeSheet(); void engine.api("/api/reset", {}); setState("done", "Memory cleared"); }),
     ];
@@ -211,6 +213,65 @@ function speechItem() {
         if (!on)
             void speaker.say("Spoken replies are on.");
     }, { checked: on });
+}
+/** The optional voice on this computer: install, progress or remove. */
+function localVoiceItem() {
+    const v = speaker.status?.local;
+    if (!v?.supported)
+        return undefined;
+    const mb = Math.round(v.total_bytes / 1e6);
+    if (v.installing) {
+        const pct = Math.min(99, Math.floor((100 * v.done_bytes) / Math.max(1, v.total_bytes)));
+        return item("speak", `Installing local voice · ${pct}%`, "Click to cancel", () => void changeLocalVoice("remove"));
+    }
+    if (v.installed) {
+        return item("erase", "Remove local voice", "Deletes Phonon from this computer", () => void changeLocalVoice("remove"));
+    }
+    return item("speak", "Install local voice", v.error || `Phonon, in English. ${mb} MB download, works offline`, () => void changeLocalVoice("install"));
+}
+let localTimer = 0;
+async function changeLocalVoice(action) {
+    try {
+        await speaker.setLocal(action);
+    }
+    catch {
+        closeSheet();
+        setState("error", action === "install" ? "The local voice could not be installed." : "The local voice could not be removed.");
+        return;
+    }
+    redrawMore();
+    followInstall();
+}
+/** Shows progress until the install ends, then says so out loud. */
+function followInstall() {
+    clearTimeout(localTimer);
+    if (!speaker.status?.local?.installing)
+        return;
+    localTimer = window.setTimeout(async () => {
+        const before = speaker.status;
+        // A missed answer is not the end of the install: keep the last status.
+        if (!(await speaker.refresh()))
+            speaker.status = before;
+        const v = speaker.status?.local;
+        redrawMore();
+        if (v?.installing)
+            return followInstall();
+        if (v?.installed) {
+            speaker.enabled = true;
+            if (!running)
+                setState("done", "Local voice is ready");
+            void speaker.say("Local voice is ready.");
+        }
+        else if (v?.error) {
+            setState("error", v.error);
+        }
+    }, 700);
+}
+function redrawMore() {
+    if (sheet !== "more")
+        return;
+    closeSheet();
+    showMoreSheet();
 }
 async function showModelSheet() {
     if (sheet === "model")
@@ -555,7 +616,14 @@ async function toggleVoice() {
 micBtn.addEventListener("click", () => void toggleVoice());
 // ------------------------------------------------------------ start
 speaker.onSpeaking = (on) => app.classList.toggle("is-speaking", on);
-void speaker.refresh();
+void speaker.refresh().then((s) => {
+    followInstall();
+    if (s?.tts.configured && !s.tts.ready && speaker.enabled) {
+        setState("error", s.local?.supported
+            ? "No voice: the speech server is not answering. Open More to install the local voice."
+            : "No voice: the speech server is not answering.");
+    }
+});
 applyMode("drive");
 setRunning(false);
 setState("idle");

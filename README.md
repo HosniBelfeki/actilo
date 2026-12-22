@@ -164,7 +164,11 @@ Set it with `--mode`, `ACTILO_MODE`, the HUD switch, or `setPreferences({ mode }
 
 ## Voice
 
-Actilo can read its answers aloud with [Phonon](https://huggingface.co/gradium/phonon-31m-en), a small text-to-speech model that runs on your CPU. Nothing leaves your machine.
+Actilo can read its answers aloud with [Phonon](https://huggingface.co/gradium/phonon-31m-en), a small English text-to-speech model that runs on your CPU. Nothing you hear leaves your machine.
+
+**In the app:** open the pill's **More** menu and choose **Install local voice**. It is optional: a 73 MB download, made only when you ask, with every file checked against a fixed SHA-256. It needs no Docker, Python or account, and **Remove local voice** deletes it. Available on Windows x64, macOS and Linux.
+
+**With a speech server** (Docker, Windows on ARM, other voices or languages):
 
 ```bash
 docker compose --profile voice up -d tts      # speech server on 127.0.0.1:8880
@@ -177,7 +181,7 @@ Then set `ACTILO_TTS_URL=http://127.0.0.1:8880/v1` (already in `.env.example`) a
 | `hf://gradium/phonon-31m-en` (default) | Apache 2.0 | No account needed |
 | `hf://gradium/phonon-40m-en` | CC BY-NC 4.0, no commercial use | Gated: accept the terms on Hugging Face, set `HF_TOKEN` |
 
-Set `PHONON_MODEL` to switch. Any OpenAI-compatible speech server works the same way.
+Set `PHONON_MODEL` to switch. Any OpenAI-compatible speech server works the same way. While the local voice is installed, Actilo uses it instead of the server.
 
 **Microphone.** Without speech-to-text, the microphone sends audio to the planner model, which must accept audio (Gemini Live, for example). To talk to any model, point `ACTILO_STT_URL` at an OpenAI-compatible `/audio/transcriptions` server.
 

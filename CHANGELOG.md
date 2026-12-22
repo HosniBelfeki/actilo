@@ -2,7 +2,10 @@
 
 All notable changes to Actilo. The project follows [Semantic Versioning](https://semver.org/): until 1.0.0, minor versions may change the protocol and the settings.
 
-## 0.1.1 (22 December 2026)
+## 0.1.1 (23 December 2026)
+
+### Added
+- **Install local voice** in the pill's More menu: spoken replies with Phonon on your CPU, with no Docker, Python or account. Optional 73 MB download, checked against fixed SHA-256 values, with progress, cancel and remove. Windows x64, macOS and Linux.
 
 ### Security
 - The API refuses requests whose `Host` is an unknown domain name, which blocks DNS rebinding. To reach the HUD by a custom name, set `ACTILO_API_TOKEN` or add the origin to `ACTILO_ALLOWED_ORIGINS`.
@@ -15,6 +18,7 @@ All notable changes to Actilo. The project follows [Semantic Versioning](https:/
 
 ### Fixed
 - `actilo pilot --listen` always uses the address you pass, including `127.0.0.1:8080`.
+- Replies are spoken again when the speech server starts after Actilo, and the pill says so when the server does not answer. Before, Actilo stayed silent with no message.
 
 ### Changed
 - The settings file created on first launch lists the voice and microphone settings (`ACTILO_TTS_VOICE`, `ACTILO_STT_URL`, `ACTILO_STT_MODEL`, `ACTILO_STT_API_KEY`). Existing files are not changed.

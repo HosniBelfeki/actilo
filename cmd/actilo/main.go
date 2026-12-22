@@ -29,6 +29,7 @@ import (
 	"github.com/HosniBelfeki/actilo/internal/hud"
 	"github.com/HosniBelfeki/actilo/internal/mcp"
 	"github.com/HosniBelfeki/actilo/internal/modes"
+	"github.com/HosniBelfeki/actilo/internal/phonon"
 	"github.com/HosniBelfeki/actilo/internal/provider"
 	"github.com/HosniBelfeki/actilo/internal/readiness"
 	"github.com/HosniBelfeki/actilo/internal/redact"
@@ -224,6 +225,7 @@ func cmdServe(ctx context.Context, args []string) error {
 		ov.StartOverlay(ctx)
 	}
 	srv := hud.NewServer(cfg, drv, brain, engine)
+	srv.SetLocalVoice(phonon.New(filepath.Join(config.DataDir(), "phonon")))
 
 	warnIfExposed(cfg)
 	dashboard := cfg.ListenAddr
@@ -271,6 +273,7 @@ func cmdPilot(ctx context.Context, args []string) error {
 	}
 
 	srv := hud.NewServer(cfg, drv, brain, engine)
+	srv.SetLocalVoice(phonon.New(filepath.Join(config.DataDir(), "phonon")))
 	if hk, ok := drv.(interface{ WatchHotkey(context.Context, func()) }); ok {
 		go hk.WatchHotkey(ctx, func() {
 			srv.TriggerUIEvent("toggle_listen")
