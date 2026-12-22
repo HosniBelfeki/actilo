@@ -36,8 +36,15 @@ https://github.com/user-attachments/assets/2da315ab-8879-476e-88b8-20f3a1ba329b
 <p align="center">
   <img src="docs/media/actilo-demo.gif" width="860" alt="Actilo in 23 seconds: a real session on Windows where you ask for 18 percent of 2,450 and a 15 percent tip on 89 dollars, and Actilo opens Calculator and answers 441 and 13.35; then the four modes (Drive, Background, Guide, Dry run) and the main features: any model, a local voice, approval before risky steps, Windows, macOS and Linux, an MCP server and SDKs, private by default.">
   <br>
-  <sub>The session (shortened), the four modes and what you get. <a href="https://github.com/user-attachments/assets/a0566fb4-286e-46f7-91e4-3c19027297ef">Watch the full 52-second video with sound</a>.</sub>
+  <sub>The session (shortened), the four modes and what you get.</sub>
 </p>
+
+<details>
+<summary><b>Watch the full session with sound (52 seconds)</b></summary>
+
+https://github.com/user-attachments/assets/a0566fb4-286e-46f7-91e4-3c19027297ef
+
+</details>
 
 <h3 align="center">The pill and the Lens</h3>
 
