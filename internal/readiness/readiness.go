@@ -7,7 +7,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -156,12 +155,11 @@ func Run(ctx context.Context, cfg config.Config, opt Options) Report {
 	}
 
 	// HUD exposure.
-	host, _, _ := net.SplitHostPort(cfg.ListenAddr)
-	if host == "" || host == "0.0.0.0" || host == "::" {
+	if config.ListensBeyondLoopback(cfg.ListenAddr) {
 		if cfg.APIToken == "" {
-			add(Check{ID: "hud_exposure", Severity: Warn, Message: "The HUD listens on all interfaces (" + cfg.ListenAddr + ") without an API token. Anyone on your network could drive this desktop.", Fix: "Bind to 127.0.0.1 (--listen 127.0.0.1:8080) or set ACTILO_API_TOKEN."})
+			add(Check{ID: "hud_exposure", Severity: Warn, Message: "The HUD is reachable from other computers (" + cfg.ListenAddr + ") without an API token. Anyone on your network could drive this desktop.", Fix: "Bind to 127.0.0.1 (--listen 127.0.0.1:8080) or set ACTILO_API_TOKEN."})
 		} else {
-			add(Check{ID: "hud_exposure", Severity: OK, Message: "The HUD listens on all interfaces and requires an API token."})
+			add(Check{ID: "hud_exposure", Severity: OK, Message: "The HUD is reachable from other computers and requires an API token."})
 		}
 	} else {
 		add(Check{ID: "hud_exposure", Severity: OK, Message: "The HUD listens on " + cfg.ListenAddr + "."})

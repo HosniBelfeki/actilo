@@ -110,7 +110,7 @@ func loadWithFlags(args []string) (config.Config, *flag.FlagSet, []string, error
 	provFlag := fs.String("provider", "", "provider: mock|vercel|openai|gemini|gemini-live|anthropic|openrouter|ollama")
 	modelFlag := fs.String("model", "", "model name override")
 	drvFlag := fs.String("driver", "", "driver: auto|x11|mock")
-	listenFlag := fs.String("listen", "", "HUD HTTP/WS listen address (e.g. :8080)")
+	listenFlag := fs.String("listen", "", "HUD HTTP/WS listen address (default 127.0.0.1:8080)")
 	traceFlag := fs.String("trace-dir", "", "directory to write JSONL session traces")
 	modeFlag := fs.String("mode", "", "mode: drive|background|guide|dry-run")
 	noInstant := fs.Bool("no-instant", false, "always ask the model, even for simple requests")
@@ -225,8 +225,16 @@ func cmdServe(ctx context.Context, args []string) error {
 	}
 	srv := hud.NewServer(cfg, drv, brain, engine)
 
-	fmt.Printf("Actilo dashboard listening on http://localhost%s (provider=%s driver=%s)\n",
-		cfg.ListenAddr, brain.Name(), drv.Capabilities().Name)
+	if cfg.APIToken == "" && config.ListensBeyondLoopback(cfg.ListenAddr) {
+		fmt.Fprintf(os.Stderr, "Warning: %s is reachable from other computers and no API token is set. Anyone who can reach it can drive this desktop. Set ACTILO_API_TOKEN or use --listen %s.\n",
+			cfg.ListenAddr, config.DefaultListenAddr)
+	}
+	dashboard := cfg.ListenAddr
+	if strings.HasPrefix(dashboard, ":") {
+		dashboard = "localhost" + dashboard
+	}
+	fmt.Printf("Actilo dashboard listening on http://%s (provider=%s driver=%s)\n",
+		dashboard, brain.Name(), drv.Capabilities().Name)
 	return srv.Run(ctx)
 }
 
@@ -242,7 +250,7 @@ func cmdPilot(ctx context.Context, args []string) error {
 		fmt.Printf("No model key found: Actilo runs the offline demo model.\nAdd your key to %s, then restart Actilo.\n", envPath)
 	}
 	cfg = applySavedModel(cfg, fs)
-	if cfg.ListenAddr == ":8080" {
+	if cfg.ListenAddr == config.DefaultListenAddr || cfg.ListenAddr == ":8080" {
 		cfg.ListenAddr = pickFreeLocalAddr("127.0.0.1:18765")
 	}
 
@@ -720,7 +728,7 @@ Flags:
   --model      Model identifier override
   --mode       drive | background | guide | dry-run
   --driver     auto | windows | macos | x11 | mock
-  --listen     HTTP/WS bind address (default :8080; use 127.0.0.1:8080 on a shared network)
+  --listen     HTTP/WS bind address (default 127.0.0.1:8080; set ACTILO_API_TOKEN before using :8080)
   --trace-dir  Directory for JSONL traces (secrets redacted)
   --no-instant Always ask the model, even for simple requests
 
