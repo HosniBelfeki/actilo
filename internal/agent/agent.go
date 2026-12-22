@@ -16,6 +16,7 @@ import (
 	"github.com/HosniBelfeki/actilo/internal/decide"
 	"github.com/HosniBelfeki/actilo/internal/driver"
 	"github.com/HosniBelfeki/actilo/internal/dsl"
+	"github.com/HosniBelfeki/actilo/internal/gate"
 	"github.com/HosniBelfeki/actilo/internal/instant"
 	"github.com/HosniBelfeki/actilo/internal/modes"
 	"github.com/HosniBelfeki/actilo/internal/provider"
@@ -215,6 +216,10 @@ func (e *Engine) SetDecider(d decide.Decider) {
 	e.decider = d
 	e.mu.Unlock()
 }
+
+// Decider returns the decision lane in use, so other entry points (MCP) apply
+// the same checks as the agent.
+func (e *Engine) Decider() decide.Decider { return e.currentDecider() }
 
 func (e *Engine) currentDecider() decide.Decider {
 	e.mu.Lock()
@@ -685,16 +690,6 @@ func (e *Engine) executeCommand(
 	dctx driver.DesktopContext,
 	rec *trace.Recorder,
 ) (executed bool, mutating bool, err error) {
-	lookup := func(id int) (string, string, bool) {
-		for _, el := range elems {
-			if el.ID == id {
-				return el.Label, el.Role, true
-			}
-		}
-		return "", "", false
-	}
-
-	dec := e.policy.Evaluate(cmd, lookup)
 	modeStr, prefSpeed := e.Preferences()
 	mode := modes.Mode(modeStr)
 	if mode == modes.Guide && isMutatingKind(cmd.Kind) {
@@ -702,6 +697,7 @@ func (e *Engine) executeCommand(
 		e.emit(Event{Type: "safety_blocked", Turn: turn, Command: cmd.Raw, Message: "Guide-Only mode prevented mutating action"})
 		return false, false, fmt.Errorf("guide-only mode blocks mutating command %s", cmd.Kind)
 	}
+	dec := gate.Check(ctx, e.policy, e.currentDecider(), cmd, elems)
 	if cmd.Kind == dsl.CmdMove && cmd.Speed == "" {
 		cmd.Speed = prefSpeed
 	}
@@ -711,15 +707,8 @@ func (e *Engine) executeCommand(
 		return false, false, fmt.Errorf("blocked by safety policy (%s): %s", dec.RuleID, dec.Reason)
 	}
 
-	// Decision lane: a second opinion that can only add a confirmation.
-	if dec.Allowed && !dec.NeedsConfirm && isMutatingKind(cmd.Kind) {
-		d := e.currentDecider()
-		if desc := describeForDecider(cmd, lookup, d.Name() != "local"); desc != "" {
-			if v := d.Risk(ctx, desc); v.Yes || v.Score >= decide.RiskThreshold {
-				dec = safety.Decision{NeedsConfirm: true, RuleID: "decider_risk", Reason: defaultStr(v.Reason, "This step looks risky")}
-				rec.Record(trace.Event{Turn: turn, Type: "decider_risk", Command: cmd.Raw, Detail: v.Source + ": " + v.Reason, Meta: map[string]any{"score": v.Score}})
-			}
-		}
+	if v := dec.Lane; v != nil {
+		rec.Record(trace.Event{Turn: turn, Type: "decider_risk", Command: cmd.Raw, Detail: v.Source + ": " + v.Reason, Meta: map[string]any{"score": v.Score}})
 	}
 
 	// Dry run: show where the step would act, never touch the desktop.
@@ -1302,23 +1291,6 @@ func dryRunSummary(plan string) string {
 func (e *Engine) modeString() string {
 	m, _ := e.Preferences()
 	return m
-}
-
-// describeForDecider renders a step in plain words for the decision lane.
-// Typed text is only sent when includeTyping is true (a model decider is
-// configured); the offline heuristic would flag ordinary search text.
-func describeForDecider(cmd dsl.Command, lookup safety.ElementLookup, includeTyping bool) string {
-	switch cmd.Kind {
-	case dsl.CmdClickElement:
-		if label, role, ok := lookup(cmd.ElementID); ok && strings.TrimSpace(label) != "" {
-			return fmt.Sprintf("click %s %q", defaultStr(role, "control"), label)
-		}
-	case dsl.CmdType:
-		if includeTyping {
-			return fmt.Sprintf("type %q", cmd.Text)
-		}
-	}
-	return ""
 }
 
 // targetOf returns the 0..1000 point a command acts on, if any.

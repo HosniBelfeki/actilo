@@ -13,8 +13,10 @@ import (
 	"strings"
 
 	"github.com/HosniBelfeki/actilo/internal/agent"
+	"github.com/HosniBelfeki/actilo/internal/decide"
 	"github.com/HosniBelfeki/actilo/internal/driver"
 	"github.com/HosniBelfeki/actilo/internal/dsl"
+	"github.com/HosniBelfeki/actilo/internal/gate"
 	"github.com/HosniBelfeki/actilo/internal/modes"
 	"github.com/HosniBelfeki/actilo/internal/safety"
 	"github.com/HosniBelfeki/actilo/internal/screen"
@@ -182,23 +184,16 @@ func (s *Server) callTool(ctx context.Context, name string, args map[string]any)
 		}
 		dctx, _ := s.drv.Context(ctx)
 		elems, _ := s.drv.Elements(ctx, s.cfg.RedactPasswords)
-		lookup := func(id int) (string, string, bool) {
-			for _, el := range elems {
-				if el.ID == id {
-					return el.Label, el.Role, true
-				}
-			}
-			return "", "", false
-		}
-
 		mode := modes.Drive
+		var decider decide.Decider = decide.NewLocal()
 		if s.engine != nil {
 			mode = s.engine.Mode()
+			decider = s.engine.Decider()
 		}
 		executed := make([]string, 0, len(cmds))
 		var previewed []string
 		for _, cmd := range cmds {
-			dec := s.policy.Evaluate(cmd, lookup)
+			dec := gate.Check(ctx, s.policy, decider, cmd, elems)
 			if dec.Blocked {
 				return nil, fmt.Errorf("safety gate blocked %q (%s): %s", cmd.Raw, dec.RuleID, dec.Reason)
 			}
