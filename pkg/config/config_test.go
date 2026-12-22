@@ -1,11 +1,38 @@
 package config
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 )
+
+// TestMain keeps the tests away from the settings of the person running them:
+// Load reads ~/.actilo/.env, which holds real keys on a computer with Actilo.
+func TestMain(m *testing.M) {
+	os.Exit(runIsolated(m))
+}
+
+func runIsolated(m *testing.M) int {
+	home, err := os.MkdirTemp("", "actilo-config-test-")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "create a test home:", err)
+		return 1
+	}
+	defer os.RemoveAll(home)
+	for _, kv := range os.Environ() {
+		k, _, _ := strings.Cut(kv, "=")
+		if strings.HasPrefix(k, "ACTILO_") || strings.HasSuffix(k, "_API_KEY") {
+			_ = os.Unsetenv(k)
+		}
+	}
+	if err := os.Setenv("ACTILO_HOME", home); err != nil {
+		fmt.Fprintln(os.Stderr, "set ACTILO_HOME:", err)
+		return 1
+	}
+	return m.Run()
+}
 
 func TestLoadDefaultsAndEnvOverride(t *testing.T) {
 	t.Setenv("ACTILO_PROVIDER", "openrouter")
@@ -43,7 +70,7 @@ func TestSaveNeverWritesAPIKey(t *testing.T) {
 		t.Fatalf("Load() error = %v", err)
 	}
 	if loaded.APIKey != "" {
-		t.Fatalf("expected APIKey not persisted on disk, got %q", loaded.APIKey)
+		t.Fatal("the API key was written to disk") // never print the value
 	}
 }
 
