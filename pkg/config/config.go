@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -100,6 +101,24 @@ type Config struct {
 	AllowedOrigins []string `json:"allowed_origins,omitempty"`
 }
 
+// DefaultListenAddr keeps the HUD on this computer: it can drive the desktop,
+// so reaching it from the network must be a deliberate choice.
+const DefaultListenAddr = "127.0.0.1:8080"
+
+// ListensBeyondLoopback reports whether addr accepts connections from other
+// computers.
+func ListensBeyondLoopback(addr string) bool {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		host = addr
+	}
+	if strings.EqualFold(host, "localhost") {
+		return false
+	}
+	ip := net.ParseIP(host)
+	return ip == nil || !ip.IsLoopback()
+}
+
 // Default returns production-ready defaults suitable for both local desktops
 // and Docker Xvfb sandboxes.
 func Default() Config {
@@ -109,7 +128,7 @@ func Default() Config {
 		BaseURL:            "https://api.openai.com/v1",
 		Driver:             DriverAuto,
 		Display:            ":99",
-		ListenAddr:         ":8080",
+		ListenAddr:         DefaultListenAddr,
 		MaxSteps:           40,
 		KeepScreenshots:    2,
 		JPEGQuality:        68,

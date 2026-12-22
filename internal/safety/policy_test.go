@@ -157,3 +157,41 @@ func TestMacOSRules(t *testing.T) {
 		}
 	}
 }
+
+func TestOpeningAShellWithArgumentsNeedsConfirm(t *testing.T) {
+	p := DefaultPolicy(false)
+	for _, target := range []string{
+		"bash -c 'touch x'", "/bin/sh -c id", "env bash script", "xterm -e id", "powershell -c calc",
+		"pwsh.exe -c calc", "Windows PowerShell (x86)", "Invite de commandes", "setup.exe /quiet",
+		"python3 -c pass", "reboot",
+	} {
+		if d := p.Evaluate(dsl.Command{Kind: dsl.CmdOpen, Text: target}, nil); !d.NeedsConfirm {
+			t.Errorf("open %q must ask first, got %+v", target, d)
+		}
+	}
+	for _, target := range []string{"calculator", "Visual Studio Code", "google chrome", "xcalc", ""} {
+		if d := p.Evaluate(dsl.Command{Kind: dsl.CmdOpen, Text: target}, nil); !d.Allowed {
+			t.Errorf("open %q should be allowed, got %+v", target, d)
+		}
+	}
+}
+
+func TestDeleteKeyAliasesNeedConfirm(t *testing.T) {
+	p := DefaultPolicy(false)
+	for _, keys := range []string{"shift+delete", "Shift+Del", "ctrl+alt+del", "alt+ctrl+delete", "cmd+shift+del"} {
+		if d := p.Evaluate(dsl.Command{Kind: dsl.CmdPress, Keys: keys}, nil); !d.NeedsConfirm {
+			t.Errorf("press %q must ask first", keys)
+		}
+	}
+	if d := p.Evaluate(dsl.Command{Kind: dsl.CmdPress, Keys: "del"}, nil); d.NeedsConfirm {
+		t.Error("a plain del key should not ask")
+	}
+}
+
+func TestContainsWordChecksEveryOccurrence(t *testing.T) {
+	for label, want := range map[string]bool{"sender: send": true, "payment - pay now": true, "sender": false, "resend": false} {
+		if got := containsWord(label, "send") || containsWord(label, "pay"); got != want {
+			t.Errorf("%q = %v, want %v", label, got, want)
+		}
+	}
+}

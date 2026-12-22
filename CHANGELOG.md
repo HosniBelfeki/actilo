@@ -2,6 +2,16 @@
 
 All notable changes to Actilo. The project follows [Semantic Versioning](https://semver.org/): until 1.0.0, minor versions may change the protocol and the settings.
 
+## Unreleased
+
+### Security
+- The API refuses requests whose `Host` is an unknown domain name, which blocks DNS rebinding. To reach the HUD by a custom name, set `ACTILO_API_TOKEN` or add the origin to `ACTILO_ALLOWED_ORIGINS`.
+- `actilo serve` listens on `127.0.0.1:8080` by default instead of all interfaces. Use `--listen :8080` with `ACTILO_API_TOKEN` to reach it from another computer.
+- `open` needs approval for a shell or script with arguments (`bash -c ...`) and for any program with options. On Linux it takes one program name and refuses arguments.
+- Clicks by position are checked against the named control under them, so clicking the middle of a Send button asks first.
+- MCP clients pass the same checks as the agent, including the decision lane (French and Arabic labels).
+- `shift+del` and `ctrl+alt+delete` are recognised like `shift+delete` and `ctrl+alt+del`.
+
 ## 0.1.0 (19 December 2026)
 
 The first version. Work started on 14 December 2026.

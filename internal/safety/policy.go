@@ -31,11 +31,11 @@ var (
 	// to catch the common destructive forms typed into a shell that is open.
 	destructiveShellRe = regexp.MustCompile(`(?i)\b(rm\s+-(rf|fr|r)\b|mkfs|dd\s+if=|format\s+[a-z]:|format-volume|clear-disk|diskpart|del\s+/[sqf]|rmdir\s+/s|rd\s+/s|remove-item\b[^\n]*-recurse|reg\s+delete|vssadmin|bcdedit|cipher\s+/w|shutdown|reboot|poweroff|stop-computer|restart-computer|chmod\s+(-r\s+)?777|curl\s+[^|]+\|\s*(ba)?sh|wget\s+[^|]+\|\s*(ba)?sh|irm\s+[^|]+\|\s*iex|iwr\s+[^|]+\|\s*iex|powershell(\.exe)?\s+[^\n]*-e(nc|ncodedcommand)?\s|invoke-expression|iex\s*\(|set-executionpolicy|diskutil\s+(erase\w*|zerodisk|secureerase|partitiondisk|apfs\s+delete\w*)|csrutil\s+disable|spctl\s+--master-disable|tmutil\s+delete|nvram\s|osascript\s+-e\s[^\n]*do\s+shell\s+script)`)
 	dangerousComboMap  = map[string]string{
-		"shift+delete": "Permanent file deletion shortcut",
-		"alt+f4":       "Force-close active window",
-		"ctrl+alt+del": "System security interrupt",
-		"cmd+q":        "Quit active macOS application",
-		"super+q":      "Quit active application",
+		"shift+delete":    "Permanent file deletion shortcut",
+		"alt+f4":          "Force-close active window",
+		"ctrl+alt+delete": "System security interrupt",
+		"cmd+q":           "Quit active macOS application",
+		"super+q":         "Quit active application",
 		// macOS: Empty Trash, with and without the warning, and Force Quit.
 		"shift+cmd+delete":        "Empty the macOS Trash",
 		"shift+cmd+backspace":     "Empty the macOS Trash",
@@ -70,6 +70,8 @@ var (
 		"gnome-terminal": true, "regedit": true, "registry editor": true, "mshta": true,
 		"wscript": true, "cscript": true, "rundll32": true, "regsvr32": true, "msiexec": true,
 		"certutil": true, "bitsadmin": true, "schtasks": true, "task scheduler": true,
+		"shutdown": true, "reboot": true, "poweroff": true, "halt": true,
+		"invite de commandes": true, "éditeur du registre": true, "planificateur de tâches": true,
 		"gpedit": true, "group policy": true, "mmc": true, "diskpart": true,
 		// macOS
 		"iterm": true, "iterm2": true, "warp": true, "ghostty": true, "alacritty": true, "kitty": true,
@@ -155,19 +157,26 @@ func (p Policy) Evaluate(cmd dsl.Command, lookup ElementLookup) Decision {
 	// Check opening executables or scripts.
 	if cmd.Kind == dsl.CmdOpen {
 		lower := strings.ToLower(strings.TrimSpace(cmd.Text))
-		if shellApps[appBaseName(lower)] {
+		if opensShell(lower) {
 			return Decision{
 				NeedsConfirm: true,
 				RuleID:       "shell_open",
 				Reason:       fmt.Sprintf("Opening %q gives Actilo a command line or system tool", cmd.Text),
 			}
 		}
-		for _, ext := range executableSuffixes {
-			if strings.HasSuffix(lower, ext) {
+		if opensExecutable(lower) {
+			return Decision{
+				NeedsConfirm: true,
+				RuleID:       "executable_open",
+				Reason:       fmt.Sprintf("Opening executable/installer %q requires confirmation", cmd.Text),
+			}
+		}
+		for i, f := range strings.Fields(lower) {
+			if i > 0 && len(f) > 1 && f[0] == '-' {
 				return Decision{
 					NeedsConfirm: true,
-					RuleID:       "executable_open",
-					Reason:       fmt.Sprintf("Opening executable/installer %q requires confirmation", cmd.Text),
+					RuleID:       "open_with_options",
+					Reason:       fmt.Sprintf("%q passes options to a program", cmd.Text),
 				}
 			}
 		}
@@ -246,7 +255,7 @@ var chordModifierOrder = map[string]int{"ctrl": 1, "alt": 2, "shift": 3, "cmd": 
 
 var chordAliases = map[string]string{
 	"control": "ctrl", "option": "alt", "opt": "alt", "command": "cmd", "meta": "cmd",
-	"win": "super", "esc": "escape",
+	"win": "super", "esc": "escape", "del": "delete",
 }
 
 func normalizeChord(s string) string {
@@ -264,18 +273,24 @@ func normalizeChord(s string) string {
 	return strings.Join(parts, "+")
 }
 
+// containsWord reports whether word occurs in haystack on word boundaries. It
+// checks every occurrence: "Sender: Send" contains "send" as its second one.
 func containsWord(haystack, word string) bool {
-	if haystack == word {
-		return true
-	}
-	idx := strings.Index(haystack, word)
-	if idx == -1 {
+	if word == "" {
 		return false
 	}
-	beforeOK := idx == 0 || !isAlphaNum(haystack[idx-1])
-	end := idx + len(word)
-	afterOK := end == len(haystack) || !isAlphaNum(haystack[end])
-	return beforeOK && afterOK
+	for start := 0; ; {
+		i := strings.Index(haystack[start:], word)
+		if i < 0 {
+			return false
+		}
+		i += start
+		end := i + len(word)
+		if (i == 0 || !isAlphaNum(haystack[i-1])) && (end == len(haystack) || !isAlphaNum(haystack[end])) {
+			return true
+		}
+		start = i + 1
+	}
 }
 
 func isAlphaNum(b byte) bool {
@@ -287,6 +302,39 @@ func defaultString(v, fallback string) string {
 		return fallback
 	}
 	return v
+}
+
+// opensShell reports whether an open target names a shell or system tool,
+// alone or with arguments ("bash -c ...", "env bash", "Windows PowerShell (x86)").
+func opensShell(lower string) bool {
+	if shellApps[appBaseName(lower)] {
+		return true
+	}
+	for _, f := range strings.Fields(lower) {
+		if shellApps[appBaseName(f)] {
+			return true
+		}
+	}
+	for name := range shellApps {
+		if strings.Contains(name, " ") && strings.Contains(lower, name) {
+			return true
+		}
+	}
+	return false
+}
+
+// opensExecutable reports whether any part of an open target is an installer
+// or script, so "setup.exe /quiet" is treated like "setup.exe".
+func opensExecutable(lower string) bool {
+	for _, f := range strings.Fields(lower) {
+		f = strings.Trim(f, `"'`)
+		for _, ext := range executableSuffixes {
+			if strings.HasSuffix(f, ext) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // appBaseName reduces an open target to the program name the shellApps table

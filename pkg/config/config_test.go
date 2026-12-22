@@ -113,3 +113,17 @@ func TestEnsureUserEnv(t *testing.T) {
 		t.Error("an existing settings file was overwritten")
 	}
 }
+
+func TestDefaultListenAddrIsLoopback(t *testing.T) {
+	if addr := Default().ListenAddr; ListensBeyondLoopback(addr) {
+		t.Fatalf("default listen address %q is reachable from the network", addr)
+	}
+	for addr, want := range map[string]bool{
+		"127.0.0.1:8080": false, "localhost:8080": false, "[::1]:8080": false,
+		":8080": true, "0.0.0.0:8080": true, "[::]:8080": true, "192.0.2.10:8080": true,
+	} {
+		if got := ListensBeyondLoopback(addr); got != want {
+			t.Errorf("ListensBeyondLoopback(%q) = %v, want %v", addr, got, want)
+		}
+	}
+}

@@ -50,3 +50,32 @@ func TestMCPInitializeListAndTools(t *testing.T) {
 		t.Fatalf("expected safety block isError=true for file:// URL, got %+v", resMap)
 	}
 }
+
+type labelledDriver struct {
+	*driver.MockDriver
+	label string
+}
+
+func (d labelledDriver) Elements(context.Context, bool) ([]driver.Element, error) {
+	return []driver.Element{{ID: 1, Role: "Button", Label: d.label, X: 500, Y: 500, Width: 100, Height: 40}}, nil
+}
+
+func TestDesktopActUsesTheFullGate(t *testing.T) {
+	for _, tc := range []struct {
+		label, command string
+		refused        bool
+	}{
+		{"Envoyer", "click_element 1", true},
+		{"Payment - Pay now", "click_element 1", true},
+		{"Send", "click 500,500", true},
+		{"Bar chart", "click 500,500", false},
+	} {
+		cfg := config.Default()
+		drv := labelledDriver{driver.NewMockDriver(), tc.label}
+		srv := NewServer(cfg, drv, agent.NewEngine(cfg, drv, provider.NewMockBrain()))
+		_, err := srv.callTool(context.Background(), "desktop_act", map[string]any{"commands": tc.command})
+		if refused := err != nil && strings.Contains(err.Error(), "safety gate"); refused != tc.refused {
+			t.Errorf("%s on %q: refused = %v (err %v), want %v", tc.command, tc.label, refused, err, tc.refused)
+		}
+	}
+}

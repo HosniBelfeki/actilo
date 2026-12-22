@@ -1,6 +1,6 @@
 # Safety model
 
-Actilo sends real input to a real desktop. Its checks run in code, in this order, for every command, including commands from instant shortcuts and routines.
+Actilo sends real input to a real desktop. Its checks run in code, in this order, for every command, including commands from instant shortcuts, routines and MCP clients (`internal/gate`).
 
 ## 1. Mode
 
@@ -18,11 +18,14 @@ Actilo sends real input to a real desktop. Its checks run in code, in this order
 | `url` with a scheme other than http, https or mailto | Blocked |
 | Model marked the step `sensitive`, or wrote `confirm` | Approval |
 | Opening an installer or script (`.exe`, `.msi`, `.ps1`, `.sh`, `.dmg`, ...) | Approval |
+| Opening a shell or system tool, alone or with arguments, or any program with options | Approval |
 | Dangerous chords (Shift+Delete, Alt+F4, Ctrl+Alt+Del, Cmd+Q) | Approval |
 | Typed text with a destructive shell command (`rm -rf`, `curl \| sh`, encoded PowerShell, ...) | Approval |
 | Typed text that looks like a secret (API key, token, JWT, private key, card number) | Approval |
 | Clicking a control labelled Send, Pay, Delete, Submit, Publish, Authorize, ... | Approval |
 | `ACTILO_CONFIRM_ALL=true` | Approval for every mutating step |
+
+A click by position is judged by the named controls under it. If the app exposes no accessibility tree, as on the X11 driver, Actilo cannot know what is there: use `ACTILO_CONFIRM_ALL=true` when that matters. Pressing Enter in a form is not recognised as sending it.
 
 ## 3. Decision lane (`internal/decide`)
 
@@ -47,8 +50,10 @@ The run pauses, the HUD shows an approval card and an amber border, and the targ
 ## Local API
 
 - Browser requests from other websites are refused (origin check), which blocks cross-site request forgery and WebSocket hijacking against the local engine.
+- Without a token, the `Host` header must be a loopback name, an IP address, the listen host or the host of an allowed origin. This blocks DNS rebinding.
+- The HUD listens on `127.0.0.1` by default. `actilo serve` prints a warning when it is reachable from other computers without a token.
 - `ACTILO_API_TOKEN` adds a bearer token on `/api/*` and `/ws`.
-- `actilo doctor` warns when the HUD listens on all interfaces without a token. Docker Compose publishes it on loopback only.
+- `actilo doctor` warns when the HUD is reachable from other computers without a token. Docker Compose publishes it on loopback only.
 
 ## Human control
 

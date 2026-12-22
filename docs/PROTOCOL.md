@@ -1,9 +1,10 @@
 # Actilo protocol, version 1
 
-Clients (the dashboard, the floating pill, the SDKs, your own tools) control the engine over HTTP on the address set by `--listen` (default `:8080`). The machine-readable schema is [`protocol/actilo-protocol.v1.json`](../protocol/actilo-protocol.v1.json); the Go constants are in [`pkg/protocol`](../pkg/protocol/protocol.go).
+Clients (the dashboard, the floating pill, the SDKs, your own tools) control the engine over HTTP on the address set by `--listen` (default `127.0.0.1:8080`). The machine-readable schema is [`protocol/actilo-protocol.v1.json`](../protocol/actilo-protocol.v1.json); the Go constants are in [`pkg/protocol`](../pkg/protocol/protocol.go).
 
 ## Authentication and origin
 
+- Without `ACTILO_API_TOKEN`, the `Host` header must be a loopback name, an IP address, the listen host or the host of an origin in `ACTILO_ALLOWED_ORIGINS`. Other names get `403`.
 - Browser requests to `/api/*` and `/ws` must come from the HUD's own origin, a loopback origin, or an origin listed in `ACTILO_ALLOWED_ORIGINS`. Requests without an `Origin` header (CLI, SDKs, scripts) pass this check.
 - When `ACTILO_API_TOKEN` is set, send `Authorization: Bearer <token>`, or `?token=<token>` for WebSockets and the HUD page.
 - `/healthz` and the static HUD files are always public.

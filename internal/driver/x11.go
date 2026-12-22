@@ -252,13 +252,27 @@ func (x *X11Driver) ReleaseKeys(ctx context.Context, key string) error {
 
 // OpenApp launches a desktop application asynchronously on the X display.
 func (x *X11Driver) OpenApp(ctx context.Context, target string) error {
-	fields := strings.Fields(target)
-	if len(fields) == 0 {
-		return fmt.Errorf("empty application target")
+	program, err := x11Program(target)
+	if err != nil {
+		return err
 	}
-	cmd := exec.Command(fields[0], fields[1:]...)
+	cmd := exec.Command(program)
 	cmd.Env = append(os.Environ(), "DISPLAY="+x.display)
 	return cmd.Start()
+}
+
+// x11Program resolves an open target to one program. Arguments are refused, as
+// on macOS and Windows, so "open" can never become a command line.
+func x11Program(target string) (string, error) {
+	name := strings.TrimSpace(target)
+	if name == "" {
+		return "", fmt.Errorf("empty application target")
+	}
+	path, err := exec.LookPath(name)
+	if err != nil {
+		return "", fmt.Errorf("could not open %q: no program with that name (open takes a name, without arguments): %w", name, err)
+	}
+	return path, nil
 }
 
 // OpenURL launches an allowlisted URL via xdg-open.
