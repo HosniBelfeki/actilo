@@ -25,17 +25,19 @@ One Go binary. Any model. Four modes. Safety rules written in code, not in a pro
 <p align="center"><b>5 MB on Windows · 10 MB on macOS · 4 MB on Linux.</b> One Go binary, no Python or Electron runtime.<br>
 <a href="https://github.com/HosniBelfeki/actilo/releases/latest"><b>Download Actilo</b></a></p>
 
+<h3 align="center">See Actilo in 28 seconds</h3>
+
+https://github.com/user-attachments/assets/2da315ab-8879-476e-88b8-20f3a1ba329b
+
+<p align="center"><sub>Three receipts, one expense report, one approval before it sends. An illustrated example with sample data.</sub></p>
+
+<h3 align="center">A real session on Windows</h3>
+
 <p align="center">
   <img src="docs/media/actilo-demo.gif" width="860" alt="Actilo in 23 seconds: a real session on Windows where you ask for 18 percent of 2,450 and a 15 percent tip on 89 dollars, and Actilo opens Calculator and answers 441 and 13.35; then the four modes (Drive, Background, Guide, Dry run) and the main features: any model, a local voice, approval before risky steps, Windows, macOS and Linux, an MCP server and SDKs, private by default.">
   <br>
-  <sub>A real session on Windows (shortened), the four modes and what you get.</sub>
+  <sub>The session (shortened), the four modes and what you get. <a href="https://github.com/user-attachments/assets/a0566fb4-286e-46f7-91e4-3c19027297ef">Watch the full 52-second video with sound</a>.</sub>
 </p>
-
-<h3 align="center">Watch the 52-second demo</h3>
-
-https://github.com/user-attachments/assets/a0566fb4-286e-46f7-91e4-3c19027297ef
-
-<p align="center"><sub>A real session on Windows 11: you ask out loud, Actilo works in the app and answers. Turn the sound on.</sub></p>
 
 <h3 align="center">The pill and the Lens</h3>
 
