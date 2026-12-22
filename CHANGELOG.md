@@ -2,7 +2,7 @@
 
 All notable changes to Actilo. The project follows [Semantic Versioning](https://semver.org/): until 1.0.0, minor versions may change the protocol and the settings.
 
-## Unreleased
+## 0.1.1 (22 December 2026)
 
 ### Security
 - The API refuses requests whose `Host` is an unknown domain name, which blocks DNS rebinding. To reach the HUD by a custom name, set `ACTILO_API_TOKEN` or add the origin to `ACTILO_ALLOWED_ORIGINS`.
@@ -11,6 +11,14 @@ All notable changes to Actilo. The project follows [Semantic Versioning](https:/
 - Clicks by position are checked against the named control under them, so clicking the middle of a Send button asks first.
 - MCP clients pass the same checks as the agent, including the decision lane (French and Arabic labels).
 - `shift+del` and `ctrl+alt+delete` are recognised like `shift+delete` and `ctrl+alt+del`.
+- `actilo pilot` also warns when it is reachable from other computers without a token.
+
+### Fixed
+- `actilo pilot --listen` always uses the address you pass, including `127.0.0.1:8080`.
+
+### Changed
+- The settings file created on first launch lists the voice and microphone settings (`ACTILO_TTS_VOICE`, `ACTILO_STT_URL`, `ACTILO_STT_MODEL`, `ACTILO_STT_API_KEY`). Existing files are not changed.
+- The configuration tests no longer read the settings of the person running them.
 
 ## 0.1.0 (19 December 2026)
 
