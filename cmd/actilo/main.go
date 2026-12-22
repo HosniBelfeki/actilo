@@ -225,10 +225,7 @@ func cmdServe(ctx context.Context, args []string) error {
 	}
 	srv := hud.NewServer(cfg, drv, brain, engine)
 
-	if cfg.APIToken == "" && config.ListensBeyondLoopback(cfg.ListenAddr) {
-		fmt.Fprintf(os.Stderr, "Warning: %s is reachable from other computers and no API token is set. Anyone who can reach it can drive this desktop. Set ACTILO_API_TOKEN or use --listen %s.\n",
-			cfg.ListenAddr, config.DefaultListenAddr)
-	}
+	warnIfExposed(cfg)
 	dashboard := cfg.ListenAddr
 	if strings.HasPrefix(dashboard, ":") {
 		dashboard = "localhost" + dashboard
@@ -250,9 +247,10 @@ func cmdPilot(ctx context.Context, args []string) error {
 		fmt.Printf("No model key found: Actilo runs the offline demo model.\nAdd your key to %s, then restart Actilo.\n", envPath)
 	}
 	cfg = applySavedModel(cfg, fs)
-	if cfg.ListenAddr == config.DefaultListenAddr || cfg.ListenAddr == ":8080" {
+	if !flagSet(fs, "listen") && usesDefaultPort(cfg.ListenAddr) {
 		cfg.ListenAddr = pickFreeLocalAddr("127.0.0.1:18765")
 	}
+	warnIfExposed(cfg)
 
 	drv, err := driver.NewDriver(cfg)
 	if err != nil {
@@ -420,6 +418,28 @@ func (l *pilotLog) Printf(format string, a ...any) {
 func (l *pilotLog) Close() {
 	if l != nil && l.f != nil {
 		_ = l.f.Close()
+	}
+}
+
+// flagSet reports whether the user passed the flag on the command line.
+func flagSet(fs *flag.FlagSet, name string) bool {
+	found := false
+	fs.Visit(func(f *flag.Flag) { found = found || f.Name == name })
+	return found
+}
+
+// usesDefaultPort reports whether addr is a stock "serve" address, from the
+// defaults or .env.example. The pill then picks its own free port instead.
+func usesDefaultPort(addr string) bool {
+	return addr == config.DefaultListenAddr || addr == ":8080"
+}
+
+// warnIfExposed tells the user when other computers can reach the API without
+// a token.
+func warnIfExposed(cfg config.Config) {
+	if cfg.APIToken == "" && config.ListensBeyondLoopback(cfg.ListenAddr) {
+		fmt.Fprintf(os.Stderr, "Warning: %s is reachable from other computers and no API token is set. Anyone who can reach it can drive this desktop. Set ACTILO_API_TOKEN or use --listen %s.\n",
+			cfg.ListenAddr, config.DefaultListenAddr)
 	}
 }
 

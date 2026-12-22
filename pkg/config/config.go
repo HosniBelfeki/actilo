@@ -496,8 +496,17 @@ const userEnvTemplate = `# Actilo settings. Uncomment the line for your model pr
 # ACTILO_PROVIDER=
 # ACTILO_MODEL=
 #
-# Optional: spoken replies from a local speech server.
+# Optional: spoken replies. Actilo needs a speech server running at this address.
+# The voice is "default" or a name from http://127.0.0.1:8880/v1/audio/voices
 # ACTILO_TTS_URL=http://127.0.0.1:8880/v1
+# ACTILO_TTS_VOICE=default
+#
+# Optional: speech-to-text for the microphone, from any server with an
+# OpenAI-compatible /audio/transcriptions. Without it, your voice goes to the
+# model above, which must accept audio (Gemini does).
+# ACTILO_STT_URL=
+# ACTILO_STT_MODEL=whisper-1
+# ACTILO_STT_API_KEY=
 `
 
 // EnsureUserEnv creates ~/.actilo/.env from a commented template when it does

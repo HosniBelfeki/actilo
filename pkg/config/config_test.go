@@ -130,6 +130,11 @@ func TestEnsureUserEnv(t *testing.T) {
 	if err != nil || !strings.Contains(string(data), "# OPENAI_API_KEY=") {
 		t.Fatalf("template not written: %v %q", err, data)
 	}
+	for _, k := range []string{"ACTILO_TTS_URL", "ACTILO_TTS_VOICE", "ACTILO_STT_URL", "ACTILO_STT_MODEL", "ACTILO_STT_API_KEY"} {
+		if !strings.Contains(string(data), "\n# "+k+"=") {
+			t.Errorf("the settings template does not mention %s", k)
+		}
+	}
 	if err := os.WriteFile(path, []byte("OPENAI_API_KEY=x\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
