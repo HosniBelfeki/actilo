@@ -31,10 +31,18 @@ const MaxSpeakChars = 600
 // ErrDisabled is returned when the matching URL is not configured.
 var ErrDisabled = errors.New("speech: not configured")
 
+// LocalVoice is a voice installed on this computer (see internal/phonon).
+type LocalVoice interface {
+	Installed() bool
+	// Speak returns the spoken text as WAV.
+	Speak(ctx context.Context, text string) ([]byte, error)
+}
+
 // Service holds the speech endpoints from the config.
 type Service struct {
 	cfg    config.Config
 	client *http.Client
+	local  LocalVoice
 
 	mu        sync.Mutex
 	ttsOK     bool
@@ -52,8 +60,17 @@ func New(cfg config.Config) *Service {
 	}
 }
 
-// TTSConfigured reports whether a text-to-speech URL is set.
-func (s *Service) TTSConfigured() bool { return s != nil && s.cfg.TTSURL != "" }
+// UseLocal adds a local voice. Once the user installs it, it is used instead
+// of the speech server. Call it before the service is in use.
+func (s *Service) UseLocal(v LocalVoice) { s.local = v }
+
+func (s *Service) localReady() bool { return s.local != nil && s.local.Installed() }
+
+// TTSConfigured reports whether Actilo has a voice: an installed local voice
+// or a text-to-speech URL.
+func (s *Service) TTSConfigured() bool {
+	return s != nil && (s.localReady() || s.cfg.TTSURL != "")
+}
 
 // STTConfigured reports whether a speech-to-text URL is set.
 func (s *Service) STTConfigured() bool { return s != nil && s.cfg.STTURL != "" }
@@ -66,6 +83,9 @@ func (s *Service) Voice() string { return s.cfg.TTSVoice }
 func (s *Service) TTSStatus(ctx context.Context) (ok bool, reason string) {
 	if !s.TTSConfigured() {
 		return false, "ACTILO_TTS_URL is not set"
+	}
+	if s.localReady() {
+		return true, ""
 	}
 	s.mu.Lock()
 	if time.Since(s.checkedAt) < 20*time.Second {
@@ -110,6 +130,13 @@ func (s *Service) Speak(ctx context.Context, text, voice string) (io.ReadCloser,
 	text = PrepareText(text)
 	if text == "" {
 		return nil, "", errors.New("speech: nothing to say")
+	}
+	if s.localReady() {
+		wav, err := s.local.Speak(ctx, text)
+		if err != nil {
+			return nil, "", fmt.Errorf("speech: %w", err)
+		}
+		return io.NopCloser(bytes.NewReader(wav)), "audio/wav", nil
 	}
 	if voice == "" {
 		voice = s.cfg.TTSVoice

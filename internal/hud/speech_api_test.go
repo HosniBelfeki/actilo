@@ -11,6 +11,7 @@ import (
 
 	"github.com/HosniBelfeki/actilo/internal/agent"
 	"github.com/HosniBelfeki/actilo/internal/driver"
+	"github.com/HosniBelfeki/actilo/internal/phonon"
 	"github.com/HosniBelfeki/actilo/internal/provider"
 	"github.com/HosniBelfeki/actilo/pkg/config"
 )
@@ -47,6 +48,39 @@ func TestSpeakIsOffWithoutTTSURL(t *testing.T) {
 	_ = json.NewDecoder(res.Body).Decode(&st)
 	if st.TTS.Configured {
 		t.Fatal("tts should not be configured")
+	}
+}
+
+func TestLocalVoiceActionIsChecked(t *testing.T) {
+	cfg := config.Default()
+	drv := driver.NewMockDriver()
+	brain := provider.NewMockBrain()
+	srv := NewServer(cfg, drv, brain, agent.NewEngine(cfg, drv, brain))
+	srv.SetLocalVoice(phonon.New(t.TempDir()))
+	ts := httptest.NewServer(srv.Handler())
+	defer ts.Close()
+
+	for body, want := range map[string]int{
+		`{"action":"remove"}`: http.StatusAccepted,
+		`{"action":"format"}`: http.StatusBadRequest,
+		`nope`:                http.StatusBadRequest,
+	} {
+		res, err := http.Post(ts.URL+"/api/speech/local", "application/json", bytes.NewBufferString(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		if res.StatusCode != want {
+			t.Errorf("%s: status = %d, want %d", body, res.StatusCode, want)
+		}
+	}
+	res, err := http.Get(ts.URL + "/api/speech/local")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusMethodNotAllowed {
+		t.Errorf("GET must not install anything: status = %d", res.StatusCode)
 	}
 }
 

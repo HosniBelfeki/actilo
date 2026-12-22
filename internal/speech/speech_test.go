@@ -72,6 +72,43 @@ func TestSpeakAndTranscribe(t *testing.T) {
 	}
 }
 
+type fakeLocal struct{ installed bool }
+
+func (f *fakeLocal) Installed() bool { return f.installed }
+func (f *fakeLocal) Speak(_ context.Context, text string) ([]byte, error) {
+	return []byte("WAV:" + text), nil
+}
+
+func TestInstalledLocalVoiceReplacesTheServer(t *testing.T) {
+	srv := fakeServer(t)
+	defer srv.Close()
+	local := &fakeLocal{}
+	s := New(config.Config{TTSURL: srv.URL + "/v1", TTSModel: "tts-1", TTSVoice: "default"})
+	s.UseLocal(local)
+	for _, step := range []struct {
+		installed bool
+		ct, body  string
+	}{{false, "audio/mpeg", "ID3:Done."}, {true, "audio/wav", "WAV:Done."}, {false, "audio/mpeg", "ID3:Done."}} {
+		local.installed = step.installed
+		body, ct, err := s.Speak(context.Background(), "**Done.**", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, _ := io.ReadAll(body)
+		body.Close()
+		if ct != step.ct || string(raw) != step.body {
+			t.Errorf("installed = %v: got %q %q", step.installed, ct, raw)
+		}
+	}
+
+	// No server at all: the local voice is enough.
+	s = New(config.Config{})
+	s.UseLocal(&fakeLocal{installed: true})
+	if ok, reason := s.TTSStatus(context.Background()); !ok || !s.TTSConfigured() {
+		t.Errorf("the local voice needs no ACTILO_TTS_URL: %s", reason)
+	}
+}
+
 func TestDisabledWithoutURL(t *testing.T) {
 	s := New(config.Config{})
 	if _, _, err := s.Speak(context.Background(), "hi", ""); err != ErrDisabled {

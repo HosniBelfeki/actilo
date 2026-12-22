@@ -1,5 +1,6 @@
-// Spoken replies. The engine reads text aloud through the speech server set
-// in ACTILO_TTS_URL (the local Kokoro voice from `actilo voice`, or any OpenAI-compatible server) at POST /api/speak; this plays it.
+// Spoken replies. The engine reads text aloud with the installed local voice
+// (Phonon) or the speech server set in ACTILO_TTS_URL, at POST /api/speak;
+// this plays it.
 // A newer message cuts off an older one, so Actilo never talks over itself.
 const PREF_KEY = "actilo-speak";
 export class Speaker {
@@ -40,6 +41,11 @@ export class Speaker {
         }
         return this.status;
     }
+    /** Installs the local voice in the background, or removes it. */
+    async setLocal(action) {
+        await this.engine.api("/api/speech/local", { action });
+        await this.refresh();
+    }
     /**
      * Read text aloud if speech is on. Repeats within 4 s are ignored.
      * Long replies are spoken sentence by sentence: the first sentence plays
@@ -48,7 +54,7 @@ export class Speaker {
      */
     async say(text) {
         const clean = text.trim();
-        if (!clean || !this.enabled || !this.available)
+        if (!clean || !this.enabled)
             return;
         if (clean === this.last && Date.now() - this.lastAt < 4000)
             return;
@@ -57,6 +63,11 @@ export class Speaker {
         this.stop();
         const ctrl = new AbortController();
         this.ctrl = ctrl;
+        // The speech server may have started after Actilo: look again.
+        if (!this.available)
+            await this.refresh();
+        if (!this.available || ctrl.signal.aborted)
+            return;
         const parts = splitSentences(clean);
         let next = this.fetchAudio(parts[0] ?? clean, ctrl.signal);
         for (let i = 0; i < parts.length; i++) {
