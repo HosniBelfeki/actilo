@@ -3,7 +3,7 @@
 // stays readable on bright and dark windows (white glass, soft shadow,
 // colored rim). States come from internal/companion.
 const GLYPHS = {
-    idle: '<path d="M13.6 6.4A5.6 5.6 0 1 0 15 11H10.5"/>',
+    idle: '<path d="M7 4.5v11l2.6-2.4 1.8 3.7 1.9-.9-1.8-3.6h3.6Z"/>',
     listening: '<path d="M4 8v4M7 6v8M10 4.5v11M13 6v8M16 8v4"/>',
     thinking: '<circle cx="5" cy="10" r=".6"/><circle cx="10" cy="10" r=".6"/><circle cx="15" cy="10" r=".6"/>',
     working: '<path d="M5.5 4.5 15 9.5l-4.2 1.1-1.6 4.2-3.7-10.3Z"/>',

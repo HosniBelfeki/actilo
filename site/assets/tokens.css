@@ -1,4 +1,5 @@
-/* Actilo design tokens: light, quiet, Windows 11 native in feel.
+/* Actilo design tokens, "Ink & Signal": ink text on warm paper, one lime
+   signal for the moment Actilo acts. Windows 11 native in feel.
    Surfaces are translucent white so your own windows stay visible. */
 :root {
   color-scheme: light;
@@ -8,13 +9,13 @@
   --gd-mono: "Cascadia Mono", "Cascadia Code", ui-monospace, Menlo, Consolas, monospace;
 
   /* text */
-  --gd-text-1: #1a1c23;
-  --gd-text-2: #4a5061;
-  --gd-text-3: #7b8294;
+  --gd-text-1: #0e1014;
+  --gd-text-2: #474c58;
+  --gd-text-3: #5b6170;
   --gd-text-on-accent: #ffffff;
 
   /* surfaces and strokes */
-  --gd-canvas: #f3f4f7;
+  --gd-canvas: #f5f4ef;
   --gd-surface: rgba(255, 255, 255, 0.78);
   --gd-surface-strong: rgba(255, 255, 255, 0.94);
   --gd-surface-solid: #ffffff;
@@ -25,17 +26,19 @@
   --gd-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.9);
 
   /* brand */
-  --gd-accent: #5b4cf0;
-  --gd-accent-hover: #4c3ddc;
-  --gd-accent-soft: rgba(91, 76, 240, 0.1);
-  --gd-accent-2: #0e9fc0;
-  --gd-brand-gradient: linear-gradient(120deg, #6d5dfc 0%, #3a8cf0 55%, #14b6c8 100%);
+  --gd-accent: #0e1014;
+  --gd-accent-hover: #2a2e36;
+  --gd-accent-soft: rgba(14, 16, 20, 0.07);
+  --gd-accent-2: #c5f23a;
+  --gd-signal: #c5f23a;
+  --gd-signal-ink: #4d7c0f;
+  --gd-brand-gradient: linear-gradient(120deg, #0e1014 0%, #2a2e36 100%);
 
   /* state colors (Lens and status) */
-  --gd-idle: #6d5dfc;
+  --gd-idle: #0e1014;
   --gd-listening: #0891b2;
-  --gd-thinking: #6d5dfc;
-  --gd-working: #2563eb;
+  --gd-thinking: #5b6170;
+  --gd-working: #4d7c0f;
   --gd-approval: #d97706;
   --gd-dry: #7c3aed;
   --gd-guide: #0d9488;
@@ -60,15 +63,14 @@
 
   /* liquid glass (light) */
   --gd-liquid-bg:
-    radial-gradient(900px 600px at 8% 0%, rgba(167, 139, 250, 0.28), transparent 60%),
-    radial-gradient(800px 600px at 100% 10%, rgba(103, 232, 249, 0.26), transparent 60%),
-    radial-gradient(900px 700px at 60% 110%, rgba(196, 181, 253, 0.22), transparent 60%),
-    #f4f5f9;
+    radial-gradient(900px 600px at 8% 0%, rgba(197, 242, 58, 0.16), transparent 60%),
+    radial-gradient(800px 600px at 100% 10%, rgba(14, 16, 20, 0.05), transparent 60%),
+    #f5f4ef;
   --gd-glass: linear-gradient(180deg, rgba(255, 255, 255, 0.72), rgba(255, 255, 255, 0.52));
   --gd-glass-strong: linear-gradient(180deg, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0.74));
   --gd-glass-edge: inset 0 1px 0 rgba(255, 255, 255, 0.95), inset 0 0 0 1px rgba(255, 255, 255, 0.6), 0 1px 2px rgba(16, 24, 40, 0.06), 0 10px 30px rgba(16, 24, 40, 0.08);
   --gd-glass-blur: blur(22px) saturate(180%);
-  --gd-focus: 0 0 0 2px #ffffff, 0 0 0 4px rgba(91, 76, 240, 0.55);
+  --gd-focus: 0 0 0 2px #ffffff, 0 0 0 4px rgba(14, 16, 20, 0.6);
 }
 
 *, *::before, *::after { box-sizing: border-box; }

@@ -1,0 +1,55 @@
+name: Site
+
+# Copies site/ to actilo/actilo.github.io, which serves https://actilo.github.io.
+# The videos live only in that repository, under media/, so this never touches them.
+on:
+  push:
+    branches: [main]
+    paths: ["site/**", ".github/workflows/site.yml", ".github/scripts/publish-site.sh"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: site
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish the website
+    if: github.repository == 'HosniBelfeki/actilo' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # A GitHub App installed only on the website repository.
+      - uses: actions/create-github-app-token@v3
+        id: bot
+        with:
+          client-id: ${{ vars.SITE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.SITE_APP_PRIVATE_KEY }}
+          owner: actilo
+          repositories: actilo.github.io
+          permission-contents: write
+      - uses: actions/checkout@v7
+        with:
+          repository: actilo/actilo.github.io
+          ref: main
+          token: ${{ steps.bot.outputs.token }}
+          path: live
+      - name: Copy the site
+        run: sh .github/scripts/publish-site.sh site live
+      - name: Commit and push
+        working-directory: live
+        run: |
+          git add -A
+          if git diff --cached --quiet; then
+            echo "The website is already up to date."
+            exit 0
+          fi
+          git -c user.name="Actilo Bot" -c user.email="bot@actilo.invalid" \
+            commit -m "Update the website" -m "Source commit: ${GITHUB_SHA}"
+          git push origin HEAD:main

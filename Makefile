@@ -1,4 +1,4 @@
-.PHONY: test race vet lint build build-windows ui docker-build docker-up docker-test sdk-test site site-dist clean demo-gif
+.PHONY: test race vet lint build build-windows ui docker-build docker-up docker-test sdk-test site clean demo-gif
 
 test:
 	go test -v ./...
@@ -36,17 +36,11 @@ sdk-test:
 	cd sdk/typescript && npm install --no-audit --no-fund && npm run typecheck && npm test
 	cd sdk/python && python -m unittest discover -s tests
 
+# Preview the website. Merging a change in site/ publishes it (.github/workflows/site.yml).
+# The video is only in the actilo/actilo.github.io repository, so it does not play here.
 site:
 	cp internal/hud/static/css/tokens.css internal/hud/static/css/lens.css internal/hud/static/js/core/lens.js site/assets/
 	python -m http.server 8099 --directory site
-
-# Build the website for https://actilo.github.io (published from the
-# actilo/actilo.github.io repo): copy dist/site there and push.
-site-dist:
-	rm -rf dist/site && mkdir -p dist/site/media
-	cp -r site/* dist/site/
-	cp internal/hud/static/css/tokens.css internal/hud/static/css/lens.css internal/hud/static/js/core/lens.js dist/site/assets/
-	cp docs/media/actilo-launch.mp4 docs/media/actilo-launch-poster.jpg dist/site/media/
 
 clean:
 	rm -rf bin dist coverage.txt

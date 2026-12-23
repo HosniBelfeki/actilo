@@ -3,7 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0e1014">
   <title>Actilo: talk to your PC, it does the work</title>
   <meta name="description" content="Actilo is an open-source voice and screen agent for Windows, macOS and Linux. One Go binary, any model, four modes, safety rules written in code, MCP and SDKs.">
   <link rel="canonical" href="https://actilo.github.io/">
@@ -17,181 +18,248 @@
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:image" content="https://actilo.github.io/assets/actilo-social-card.png">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="style.css?v=0.1.0-3">
+  <link rel="preload" href="assets/fonts/space-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css?v=0.1.1">
+  <script type="module" src="site.js?v=0.1.1"></script>
 </head>
 <body>
-  <div class="liquid" aria-hidden="true"><i></i><i></i><i></i></div>
+  <a class="skip" href="#main">Skip to content</a>
+  <canvas id="sky" width="256" height="160" aria-hidden="true"></canvas>
+  <div class="dots" aria-hidden="true"></div>
 
-  <header class="nav glass">
-    <a class="brand" href="#top"><img src="assets/actilo-mark.svg" width="30" height="30" alt=""><span>actilo</span></a>
-    <nav>
+  <header class="nav">
+    <a class="brand" href="#main"><img src="assets/actilo-mark.svg" width="30" height="30" alt=""><span>actilo</span></a>
+    <nav aria-label="Main">
+      <a href="#story">Video</a>
+      <a href="#try">Try it</a>
       <a href="#how">How it works</a>
       <a href="#modes">Modes</a>
-      <a href="#platforms">Platforms</a>
       <a href="#safety">Safety</a>
-      <a href="companion.html">The Lens</a>
-      <a href="#sdks">SDKs</a>
-      <a href="#install" class="pill-link">Install</a>
-      <a href="https://github.com/HosniBelfeki/actilo" class="pill-link pill-strong">GitHub</a>
+      <a href="#voice">Voice</a>
+      <a href="#build">SDKs</a>
+      <a href="https://github.com/HosniBelfeki/actilo" class="keep">GitHub</a>
+      <a href="#install" class="keep strong">Download</a>
     </nav>
   </header>
 
-  <main id="top">
+  <main id="main">
     <section class="hero">
-      <p class="eyebrow glass">Open source · MIT · Windows, macOS, Linux</p>
-      <h1>Talk to your PC.<br><span class="grad">It does the work.</span></h1>
-      <p class="lede">Actilo sees your screen, hears your request, and acts: it clicks, types and scrolls while you watch, and stops the moment you touch the mouse. Use any model. Keep every risky step behind your approval.</p>
+      <h1>Talk to your PC.<br>It does the work.</h1>
+      <p class="lede">Actilo sees your screen, hears your request, then clicks and types while you watch. It asks before anything risky.</p>
       <div class="cta">
-        <a class="btn btn-primary" href="#install">Get started</a>
+        <a class="btn btn-primary" id="get" href="https://github.com/HosniBelfeki/actilo/releases/latest">Download Actilo</a>
         <a class="btn btn-glass" href="https://github.com/HosniBelfeki/actilo">Star on GitHub</a>
       </div>
-      <figure class="demo">
-        <video controls playsinline preload="none" poster="media/actilo-launch-poster.jpg" aria-label="A real Actilo session on Windows 11: you ask out loud, Actilo opens Calculator and answers 441, then a 15 percent tip of 13.35.">
-          <source src="media/actilo-launch.mp4" type="video/mp4">
-        </video>
-        <figcaption>A real session on Windows 11. Turn the sound on.</figcaption>
+      <p class="fine">Free and open source. Windows, macOS and Linux. 5 MB on Windows.</p>
+
+      <div class="intro" id="story">
+        <h2>It is 5:58 PM. The report is due at 6.</h2>
+        <p class="sub">Three receipts, one empty sheet, one sentence. Watch Actilo fill the expense report, write the email, and wait for a yes before it sends.</p>
+      </div>
+      <figure class="film">
+        <div class="screen">
+          <video id="film" controls playsinline preload="none" poster="media/actilo-story-poster.jpg" aria-label="An illustrated 28-second story: Actilo copies three receipts into an expense sheet, writes the email, asks for approval, and sends it at 5:59 PM.">
+            <source src="media/actilo-story.mp4" type="video/mp4">
+          </video>
+          <button type="button" id="play" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6.5 4.2v11.6L16 10Z"/></svg>Play video</button>
+        </div>
       </figure>
-      <div class="terminal glass" role="img" aria-label="Example terminal session">
-        <div class="term-bar"><span></span><span></span><span></span><b>actilo</b></div>
-<pre><code><span class="p">$</span> actilo run --mode dry-run "make the chart a bar chart and send it to the team"
-<span class="c">[dry-run]</span> click_element 1   <span class="m">(Would run)</span>
-<span class="c">[dry-run]</span> click_element 6   <span class="m">(Would ask first: Clicking Button "Send" requires your approval)</span>
-Done [completed]: Dry run: Chart switched and sent (nothing was clicked or typed)
+    </section>
 
-<span class="p">$</span> actilo run "scroll down"
-<span class="c">[instant]</span> scroll, no model call
-Done [completed]: Scrolled down</code></pre>
+    <section class="try" id="try">
+      <h2>Now try it yourself.</h2>
+      <div class="stage" id="stage" data-scene="pdf" data-step="0">
+        <div class="pill" id="pill">
+          <div class="pill-row">
+            <span class="orb"><img src="assets/cursor.svg" width="12" height="17" alt=""></span>
+            <span class="ask" id="ask">Export this report as a PDF</span>
+            <svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><rect x="7.5" y="3" width="5" height="9" rx="2.5"/><path d="M5 10a5 5 0 0 0 10 0M10 15v2.5"/></svg>
+            <svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M9 4c.6 3.6 1.8 4.8 5.4 5.4C10.8 10 9.6 11.2 9 14.8 8.4 11.2 7.2 10 3.6 9.4 7.2 8.8 8.4 7.6 9 4Z"/></svg>
+            <span class="go" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M10 15.5V5M5.5 9.2 10 4.7l4.5 4.5"/></svg></span>
+          </div>
+          <p class="say" id="say" role="status">Pick a request to see Actilo work.</p>
+          <div class="approve" id="approve">
+            <b>Approve this step?</b>
+            <span>Clicking Button "Send" requires your approval</span>
+            <div><button type="button" class="btn sm btn-glass" id="deny">Deny</button><button type="button" class="btn sm btn-paper" id="allow">Allow</button></div>
+          </div>
+        </div>
+
+        <div class="desk">
+          <div class="win report">
+            <div class="bar"><i></i><i></i><i></i><span>Quarterly report</span></div>
+            <div class="menu"><span id="t-file">File</span><span>Edit</span><span>View</span></div>
+            <div class="paper">
+              <strong>Quarterly report</strong>
+              <div class="chart"><i style="height:38%"></i><i style="height:52%"></i><i style="height:47%"></i><i style="height:70%"></i><i style="height:92%"></i></div>
+              <hr><hr><hr>
+            </div>
+            <div class="drop"><span>New</span><span>Save</span><span id="t-export">Export as PDF</span><span>Print</span></div>
+          </div>
+          <div class="win mail">
+            <div class="bar"><i></i><i></i><i></i><span>New message</span></div>
+            <p><em>To</em> team@example.com</p>
+            <p id="t-subject"><em>Subject</em> <span id="subject">Quarterly report</span></p>
+            <p id="mailtext">Hi all, here is the quarterly report.</p>
+            <p class="file">report.pdf</p>
+            <span class="send" id="t-send">Send</span>
+          </div>
+          <div class="toast" id="toast"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 10.5 3.2 3.2L15 7"/></svg><span id="toast-text">Saved</span></div>
+        </div>
+
+        <div class="cursor" id="cursor" aria-hidden="true"><img src="assets/cursor.svg" width="46" height="65" alt=""><span id="label"></span></div>
       </div>
-    </section>
 
-    <section class="strip">
-      <div class="glass stat"><b>7</b><span>model providers</span></div>
-      <div class="glass stat"><b>4</b><span>interaction modes</span></div>
-      <div class="glass stat"><b>3</b><span>desktop platforms</span></div>
-      <div class="glass stat"><b>0</b><span>telemetry</span></div>
-    </section>
-
-    <section id="how" class="section">
-      <h2>How it works</h2>
-      <p class="sub">The model writes one command per line. Each line runs as soon as it arrives, so the first click happens while the model is still writing.</p>
-      <div class="flow">
-        <div class="glass step"><span>1</span><h3>See</h3><p>A compressed screenshot on a 0 to 1000 grid, the window title and the accessibility tree, with password fields redacted.</p></div>
-        <div class="glass step"><span>2</span><h3>Plan</h3><p>Your model streams compact commands. Simple requests like "new tab" skip the model entirely.</p></div>
-        <div class="glass step"><span>3</span><h3>Check</h3><p>Every line passes the mode check and the safety gate. A fast decision lane can only add questions, never remove them.</p></div>
-        <div class="glass step"><span>4</span><h3>Act</h3><p>The driver clicks and types, waits for the screen to settle, and looks again. Type a new note at any time to steer.</p></div>
+      <div class="chips" role="group" aria-label="Try a request">
+        <button type="button" data-play="pdf">Export this report as a PDF</button>
+        <button type="button" data-play="mail">Email the report to the team</button>
       </div>
+      <p class="fine">A small simulation that runs in this page. Nothing leaves your browser.</p>
     </section>
 
-    <section id="modes" class="section">
-      <h2>Four modes, one switch</h2>
-      <div class="grid4">
-        <article class="glass card"><h3>Drive</h3><p>Moves the pointer, clicks and types. Moving your mouse hands control back immediately.</p></article>
-        <article class="glass card"><h3>Background</h3><p>Acts, then puts your pointer back where it was. Pointer-only moves are skipped.</p></article>
-        <article class="glass card"><h3>Guide</h3><p>Points, draws and explains. It never clicks or types.</p></article>
-        <article class="glass card"><h3>Dry run</h3><p>Plans on your real screen and shows where it would act. Nothing changes.</p></article>
-      </div>
-    </section>
-
-    <section id="platforms" class="section">
-      <h2>Your desktop, your voice</h2>
-      <p class="sub">One Go binary with a native driver for each desktop, and a voice that runs on your own CPU.</p>
-      <div class="grid4">
-        <article class="glass card"><h3>Windows</h3><p>UI Automation, a frosted pill and the Lens on your real desktop. Actilo's own windows never appear in its screenshots.</p></article>
-        <article class="glass card"><h3>macOS</h3><p>Preview. Uses only tools that ship with macOS. Asks for Screen Recording and Accessibility, and <code>actilo doctor</code> checks both.</p></article>
-        <article class="glass card"><h3>Linux</h3><p>X11 on your desktop, or a Docker sandbox with a virtual desktop to try Actilo safely.</p></article>
-        <article class="glass card"><h3>Voice</h3><p>Spoken replies with Phonon, a small text-to-speech model on your CPU. Any speech-to-text server for the microphone.</p></article>
-      </div>
-    </section>
-
-    <section id="safety" class="section split">
+    <section class="how" id="how">
       <div>
-        <h2>Safety you can read</h2>
-        <p class="sub">Actilo assumes the screen may try to trick the model. Screen text is marked as untrusted data, and the checks run in code, not in the prompt.</p>
-        <ul class="ticks">
-          <li>Approval for Send, Pay, Delete, Publish and similar controls, in several languages</li>
-          <li>Approval before typing anything that looks like a key, token or card number</li>
-          <li>Blocks <code>file:</code> and <code>javascript:</code> links and asks before installers</li>
-          <li>Egress allowlist: screenshots only go to the model host you configured</li>
-          <li>The HUD refuses cross-site browser requests; an API token is optional</li>
-          <li>Esc twice stops everything. Moving the mouse takes over.</li>
-          <li>Traces redact secrets before they reach disk</li>
-        </ul>
+        <h2>The first click happens while the model is still writing.</h2>
+        <p class="sub">The model writes one short command per line, and each line runs as soon as it arrives.</p>
+        <dl>
+          <dt>See</dt><dd>A compressed screenshot, the window title and the names of the controls. Password fields are redacted.</dd>
+          <dt>Plan</dt><dd>Your model streams commands. Simple requests like "new tab" skip the model entirely.</dd>
+          <dt>Check</dt><dd>Every line passes the mode check and the safety gate, in code.</dd>
+          <dt>Act</dt><dd>Actilo clicks or types, waits for the screen to settle, and looks again. Type a note at any time to steer it.</dd>
+        </dl>
       </div>
-      <div class="glass confirm-demo" aria-hidden="true">
-        <div class="cd-title">Approval needed</div>
-        <div>Clicking Button "Send" requires your approval</div>
-        <code>click_element 6</code>
-        <div class="cd-actions"><span class="btn btn-primary sm">Allow</span><span class="btn btn-glass sm">Deny</span></div>
+      <div class="lines" role="img" aria-label="Commands arrive one per line. The first ones have already run, and the last one waits for approval.">
+        <p><code>click_element 3</code><span class="ok">Done</span></p>
+        <p><code>click_element 8</code><span class="ok">Done</span></p>
+        <p><code>type "Quarterly report"</code><span class="ok">Done</span></p>
+        <p class="now"><code>click_element 12</code><span class="wait">Needs your OK</span></p>
+        <p class="next"><code>done "Sent"</code><span>Writing</span></p>
       </div>
     </section>
 
-    <section id="sdks" class="section">
-      <h2>Build on it</h2>
-      <p class="sub">A documented REST, WebSocket and SSE protocol, an MCP server, and SDKs for TypeScript and Python.</p>
-      <div class="grid3">
-        <article class="glass code-card">
-          <h3>TypeScript</h3>
-<pre><code>import { Actilo } from "@actilo/sdk";
+    <section class="modes" id="modes">
+      <h2>Four modes, one switch.</h2>
+      <div class="switch" role="radiogroup" aria-label="Mode">
+        <label><input type="radio" name="mode" value="drive" checked><span>Drive</span></label>
+        <label><input type="radio" name="mode" value="background"><span>Background</span></label>
+        <label><input type="radio" name="mode" value="guide"><span>Guide</span></label>
+        <label><input type="radio" name="mode" value="dry"><span>Dry run</span></label>
+      </div>
+      <div class="mode-view" id="mode-view" data-mode="drive">
+        <div class="mode-text" aria-live="polite">
+          <p data-for="drive"><b>Actilo moves the pointer, clicks and types.</b> Move your mouse and you have control back at once.</p>
+          <p data-for="background"><b>Actilo acts, then puts your pointer back.</b> Moves that only point at something are skipped.</p>
+          <p data-for="guide"><b>Actilo points, draws and explains.</b> It never clicks or types, so you learn where things are.</p>
+          <p data-for="dry"><b>Actilo plans on your real screen and changes nothing.</b> Start here to see what it would do.</p>
+        </div>
+        <div class="mode-pic" aria-hidden="true">
+          <span class="fake">Export</span>
+          <svg class="ret" viewBox="0 0 60 60"><circle cx="30" cy="30" r="13"/><circle class="dot" cx="30" cy="30" r="4"/><path d="M8 18V8h10M42 8h10v10M52 42v10H42M18 52H8V42"/></svg>
+          <span class="you"></span>
+          <img src="assets/cursor.svg" width="46" height="65" alt="">
+          <span class="cap"></span>
+        </div>
+      </div>
+    </section>
 
-const actilo = new Actilo({ baseUrl: "http://127.0.0.1:8080" });
-actilo.on("confirm_request", (e) =&gt; actilo.confirm(e.confirm_id, false));
-await actilo.setPreferences({ mode: "dry-run" });
-const done = await actilo.runAndWait("open the quarterly report");</code></pre>
-        </article>
-        <article class="glass code-card">
-          <h3>Python</h3>
-<pre><code>from actilo_sdk import Actilo
+    <section class="lime">
+      <div class="figures">
+        <p><b>5 MB</b>Windows installer</p>
+        <p><b>7</b>model providers, or a local model</p>
+        <p><b>3</b>desktop systems</p>
+        <p><b>0</b>telemetry</p>
+      </div>
+    </section>
+
+    <section class="safety" id="safety">
+      <h2>It asks before it sends.</h2>
+      <p class="sub">Actilo assumes the screen may try to trick the model. Text on screen is treated as untrusted, and the checks run in code, not in the prompt.</p>
+      <ul>
+        <li><b>You approve risky steps.</b> Send, Pay, Delete, Publish and similar controls, in several languages.</li>
+        <li><b>Secrets stay secret.</b> Typing a key, token or card number asks first. Traces are redacted before they reach disk.</li>
+        <li><b>Your screen goes to one place.</b> Screenshots only go to the model host you set up.</li>
+        <li><b>Risky links are stopped.</b> <code>file:</code> and <code>javascript:</code> links are blocked, and installers ask first.</li>
+        <li><b>Private by default.</b> The local API listens on your computer only and refuses other websites.</li>
+        <li><b>You can always stop it.</b> Press Esc twice on Windows, use the stop button, or move the mouse to take over.</li>
+      </ul>
+    </section>
+
+    <section class="voice" id="voice">
+      <div>
+        <h2>It answers out loud, from your own CPU.</h2>
+        <p class="sub">Choose <b>Install local voice</b> in the pill. It is a 73 MB download, only if you want it, with no Docker, Python or account. Then replies are spoken offline, in English.</p>
+        <p class="fine">Phonon 31M by Gradium, Apache 2.0. Windows x64, macOS and Linux.</p>
+      </div>
+      <div class="player">
+        <button type="button" id="hear" aria-label="Play the voice sample"><svg viewBox="0 0 20 20" aria-hidden="true"><path class="p" d="M6.5 4.2v11.6L16 10Z"/><path class="s" d="M6 5h3v10H6zM11 5h3v10h-3z"/></svg></button>
+        <blockquote>Done. Your report is saved as a PDF. Want it emailed? I'll ask before I send.</blockquote>
+        <div class="wave" aria-hidden="true"></div>
+        <p class="fine">A real sample of the voice Actilo installs, made on a laptop CPU.</p>
+        <audio id="sample" src="assets/voice-easton.mp3" preload="none"></audio>
+      </div>
+    </section>
+
+    <section class="build" id="build">
+      <h2>Build on it.</h2>
+      <p class="sub">SDKs for TypeScript and Python, an MCP server for Claude Code and Cursor, and a documented REST, WebSocket and SSE protocol.</p>
+      <div class="codes">
+        <article><h3>TypeScript</h3><pre tabindex="0"><code>import { Actilo } from "@actilo/sdk";
+
+const actilo = new Actilo({
+  baseUrl: "http://127.0.0.1:8080",
+});
+actilo.on("confirm_request", (e) =&gt;
+  actilo.confirm(e.confirm_id, false));
+await actilo.setPreferences({
+  mode: "dry-run",
+});
+await actilo.runAndWait(
+  "open the quarterly report");</code></pre></article>
+        <article><h3>Python</h3><pre tabindex="0"><code>from actilo_sdk import Actilo
 
 actilo = Actilo("http://127.0.0.1:8080")
 actilo.set_preferences(mode="guide")
 actilo.run("where is the export button?")
+
 for event in actilo.events():
-    print(event["type"], event.get("message"))</code></pre>
-        </article>
-        <article class="glass code-card">
-          <h3>MCP</h3>
-<pre><code>{
+    print(event["type"],
+          event.get("message"))</code></pre></article>
+        <article><h3>MCP</h3><pre tabindex="0"><code>{
   "mcpServers": {
     "actilo": {
       "command": "actilo",
       "args": ["mcp", "--mode", "dry-run"]
     }
   }
-}</code></pre>
-        </article>
+}</code></pre></article>
       </div>
+      <p class="more"><a href="https://github.com/HosniBelfeki/actilo/blob/main/docs/PROTOCOL.md">Read the protocol</a><a href="companion.html">See every state of the Lens</a></p>
     </section>
 
-    <section id="install" class="section">
-      <h2>Install</h2>
-      <p class="sub">A 5 MB installer on Windows, a 10 MB app on macOS, a 4 MB package on Linux. One Go binary, no Python or Electron runtime.</p>
-      <div class="grid4 downloads">
-        <a class="glass card dl" href="https://github.com/HosniBelfeki/actilo/releases/latest"><h3>Windows</h3><p>Setup for Windows 10 and 11, x64 and ARM. No admin rights needed.</p><span>Actilo-Setup.exe · 5 MB</span></a>
-        <a class="glass card dl" href="https://github.com/HosniBelfeki/actilo/releases/latest"><h3>macOS</h3><p>One app for Apple silicon and Intel, macOS 13 or later.</p><span>Actilo.dmg · 10 MB</span></a>
-        <a class="glass card dl" href="https://github.com/HosniBelfeki/actilo/releases/latest"><h3>Linux</h3><p>Packages for Ubuntu, Debian, Fedora and RHEL, x64 and ARM.</p><span>.deb / .rpm · 4 MB</span></a>
-        <a class="glass card dl" href="https://github.com/HosniBelfeki/actilo/releases/latest"><h3>Portable</h3><p>Archives for every system, with checksums and an SBOM.</p><span>.zip / .tar.gz</span></a>
+    <section class="install" id="install">
+      <h2>Say the first sentence.</h2>
+      <div class="systems">
+        <a href="https://github.com/HosniBelfeki/actilo/releases/latest" data-os="windows"><h3>Windows</h3><p>Windows 10 and 11, x64 and ARM. No admin rights needed.</p><span>Setup, 5 MB</span></a>
+        <a href="https://github.com/HosniBelfeki/actilo/releases/latest" data-os="macos"><h3>macOS</h3><p>Preview. One app for Apple silicon and Intel, macOS 13 or later.</p><span>DMG, 10 MB</span></a>
+        <a href="https://github.com/HosniBelfeki/actilo/releases/latest" data-os="linux"><h3>Linux</h3><p>X11. Packages for Ubuntu, Debian, Fedora and RHEL, x64 and ARM.</p><span>DEB or RPM, 4 MB</span></a>
       </div>
-      <div class="grid3" style="margin-top: 12px">
-        <article class="glass code-card"><h3>Try it in Docker</h3><pre><code>git clone https://github.com/HosniBelfeki/actilo
+      <p class="fine">The installers are not signed yet, so Windows and macOS warn you the first time. You bring your own model key, or run a local model.</p>
+      <div class="codes two">
+        <article><h3>Try it in Docker</h3><pre tabindex="0"><code>git clone https://github.com/HosniBelfeki/actilo
 cd actilo
 docker compose up --build
 # open http://localhost:8095</code></pre></article>
-        <article class="glass code-card"><h3>Build from source</h3><pre><code>go install github.com/HosniBelfeki/actilo/cmd/actilo@latest
+        <article><h3>Install with Go</h3><pre tabindex="0"><code>go install github.com/HosniBelfeki/actilo/cmd/actilo@latest
 actilo doctor
 actilo pilot</code></pre></article>
-        <article class="glass code-card"><h3>Pick a model</h3><pre><code>actilo models
-export ANTHROPIC_API_KEY=...
-actilo run --provider anthropic "rename the file to final.pdf"</code></pre></article>
       </div>
     </section>
   </main>
 
-  <footer class="footer">
-    <img src="assets/actilo-mark.svg" width="22" height="22" alt="">
-    <span>Actilo is open source under the MIT License.</span>
-    <a href="https://github.com/HosniBelfeki/actilo">GitHub</a>
-    <a href="https://github.com/HosniBelfeki/actilo/blob/main/SECURITY.md">Security</a>
-    <a href="https://github.com/HosniBelfeki/actilo/blob/main/docs/PROTOCOL.md">Protocol</a>
+  <footer class="end">
+    <svg class="word" viewBox="-6 0 234 80" role="img" aria-label="actilo"><g fill="none" stroke="#f5f4ef" stroke-width="9" stroke-linecap="round"><circle cx="24" cy="50" r="19"/><path d="M43 31V69M92.55 37.79A19 19 0 1 0 92.55 62.21M112 14V60Q112 69 121 69M103 31H123M141 31V69M161 10V69"/><circle cx="198" cy="50" r="19"/></g><circle class="dot" cx="141" cy="13" r="6.8"/></svg>
+    <p>Open source under the MIT License.</p>
+    <p class="links"><a href="https://github.com/HosniBelfeki/actilo">GitHub</a><a href="https://github.com/HosniBelfeki/actilo/releases/latest">Releases</a><a href="https://github.com/HosniBelfeki/actilo/blob/main/SECURITY.md">Security</a><a href="companion.html">The Lens</a></p>
   </footer>
 </body>
 </html>
