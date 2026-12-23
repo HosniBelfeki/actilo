@@ -32,7 +32,7 @@ console.log(final.message);
 | `on(type, fn)`, `events()`, `connect()`, `close()` | WebSocket `/ws` |
 | `runAndWait(goal, {onConfirm, timeoutMs})` | run + events |
 
-HTTP errors throw `ActiloError` with `status` and `body`. Types for every message are exported from the package and follow [docs/PROTOCOL.md](../../docs/PROTOCOL.md).
+HTTP errors throw `ActiloError` with `status` and `body`. Types for every message are exported from the package and follow [docs/PROTOCOL.md](https://github.com/HosniBelfeki/actilo/blob/main/docs/PROTOCOL.md).
 
 ## Develop
 
