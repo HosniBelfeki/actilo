@@ -1,0 +1,104 @@
+name: Publish SDK
+
+# Run by hand from main to publish one SDK. Bump its version first: a published
+# version can never be replaced. PyPI and npm trust this workflow through OIDC,
+# so there is no token to store. Do not rename this file or the environments
+# without updating the trusted publishers on pypi.org and npmjs.com.
+on:
+  workflow_dispatch:
+    inputs:
+      package:
+        description: Package to publish
+        type: choice
+        options:
+          - python
+          - typescript
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-sdk-${{ inputs.package }}
+  cancel-in-progress: false
+
+jobs:
+  build-python:
+    if: inputs.package == 'python' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: python -m unittest discover -s sdk/python/tests -v
+      - name: Build and check
+        run: |
+          cp LICENSE sdk/python/
+          python -m pip install build twine
+          python -m build --outdir dist sdk/python
+          python -m twine check --strict dist/*
+      - uses: actions/upload-artifact@v7
+        with:
+          name: python
+          path: dist/
+          if-no-files-found: error
+
+  publish-python:
+    needs: build-python
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/actilo-sdk/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: python
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@v1.14.3
+
+  build-typescript:
+    if: inputs.package == 'typescript' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: sdk/typescript
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm install --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - name: Pack
+        run: |
+          cp ../../LICENSE .
+          npm pack
+      - uses: actions/upload-artifact@v7
+        with:
+          name: typescript
+          path: sdk/typescript/*.tgz
+          if-no-files-found: error
+
+  publish-typescript:
+    needs: build-typescript
+    runs-on: ubuntu-latest
+    environment:
+      name: npm
+      url: https://www.npmjs.com/package/@actilo/sdk
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: typescript
+          path: dist/
+      # Trusted publishing needs npm 11.5.1 or later, which Node 24 includes.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - run: npm publish ./dist/*.tgz --access public
