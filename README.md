@@ -265,6 +265,10 @@ print(actilo.run_and_wait("where is the export button?")["message"])
 }
 ```
 
+[![Actilo MCP server on Glama](https://glama.ai/mcp/servers/HosniBelfeki/actilo/badges/score.svg)](https://glama.ai/mcp/servers/HosniBelfeki/actilo)
+
+Actilo is listed on [Glama](https://glama.ai/mcp/servers/HosniBelfeki/actilo), where you can browse its tools and check its quality score before you install it.
+
 **Protocol.** REST, WebSocket and Server-Sent Events, described in [docs/PROTOCOL.md](docs/PROTOCOL.md) and [protocol/actilo-protocol.v1.json](protocol/actilo-protocol.v1.json).
 
 ## Commands
