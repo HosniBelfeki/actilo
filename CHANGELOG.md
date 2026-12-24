@@ -7,6 +7,11 @@ All notable changes to Actilo. The project follows [Semantic Versioning](https:/
 ### Fixed
 - On Windows, Stop, double Esc and a mouse takeover now end text that is still being typed, and repeated key presses. Before, a long text kept going into whichever window had the focus ([#11](https://github.com/HosniBelfeki/actilo/issues/11)).
 - On Windows, text typed into the Windows 11 Notepad no longer comes out as repeated and missing letters.
+- MCP: `desktop_act` runs `wait` and relative `move`, and refuses commands it cannot run. Before, it reported them as executed.
+- MCP: `desktop_annotate` returns an error on Linux and macOS, where the guide could not be seen. Before, it reported success.
+
+### Changed
+- MCP: every tool says when to use it, what it returns and what it refuses, and carries the standard behaviour hints (read-only, destructive).
 
 ## 0.1.1 (23 December 2026)
 

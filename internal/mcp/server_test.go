@@ -6,9 +6,11 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/HosniBelfeki/actilo/internal/agent"
 	"github.com/HosniBelfeki/actilo/internal/driver"
+	"github.com/HosniBelfeki/actilo/internal/dsl"
 	"github.com/HosniBelfeki/actilo/internal/provider"
 	"github.com/HosniBelfeki/actilo/pkg/config"
 )
@@ -77,5 +79,101 @@ func TestDesktopActUsesTheFullGate(t *testing.T) {
 		if refused := err != nil && strings.Contains(err.Error(), "safety gate"); refused != tc.refused {
 			t.Errorf("%s on %q: refused = %v (err %v), want %v", tc.command, tc.label, refused, err, tc.refused)
 		}
+	}
+}
+
+func TestToolsAreDocumentedAndAnnotated(t *testing.T) {
+	readOnly := map[string]bool{"desktop_snapshot": true, "desktop_elements": true}
+	destructive := map[string]bool{"desktop_act": true, "desktop_task": true}
+	for _, tool := range toolSchemas() {
+		name := tool["name"].(string)
+		if tool["title"] == "" || len(tool["description"].(string)) < 100 {
+			t.Errorf("%s needs a title and a full description", name)
+		}
+		hints := tool["annotations"].(map[string]any)
+		if hints["readOnlyHint"] != readOnly[name] || hints["destructiveHint"] != destructive[name] {
+			t.Errorf("%s has the wrong hints: %v", name, hints)
+		}
+		for param, schema := range tool["inputSchema"].(map[string]any)["properties"].(map[string]any) {
+			p := schema.(map[string]any)
+			if p["description"] == "" {
+				t.Errorf("%s: %s has no description", name, param)
+			}
+			// The examples are what a model copies, so they must parse.
+			for _, ex := range p["examples"].([]string) {
+				if name == "desktop_task" {
+					continue
+				}
+				if _, err := dsl.ParseBatch(ex); err != nil {
+					t.Errorf("%s: example %q does not parse: %v", name, ex, err)
+				}
+			}
+		}
+	}
+}
+
+// Every command form named in the descriptions must be one the parser accepts.
+func TestDescribedCommandsParse(t *testing.T) {
+	for _, line := range []string{
+		"click 1,2", "doubleclick 1,2", "rightclick 1,2", "click_element 3", "move 1,2", "drag 1,2 3,4",
+		"scroll down", "scroll up 5 1,2", "type hello", "press ctrl+s", "press Tab 3", "open calculator",
+		"url https://example.com", "wait 800",
+		"point 1,2 #38bdf8 id a : Here", "rect 1,2 3,4 red id a : Here", "arrow 1,2 3,4 red id a : Here",
+		"circle 1,2,30 red id a", "label 1,2 red : Here", "clear a", "clear",
+	} {
+		if _, err := dsl.ParseLine(line); err != nil {
+			t.Errorf("%q: %v", line, err)
+		}
+	}
+}
+
+func TestDesktopActRefusesWhatItCannotRun(t *testing.T) {
+	for _, bad := range []string{"hold shift", "release", "say hi", "done", "quit", "point 1,2", "wait 60001"} {
+		drv := driver.NewMockDriver()
+		cfg := config.Default()
+		srv := NewServer(cfg, drv, agent.NewEngine(cfg, drv, provider.NewMockBrain()))
+		_, err := srv.callTool(context.Background(), "desktop_act", map[string]any{"commands": "click_element 1\n" + bad})
+		if err == nil || !strings.Contains(err.Error(), "nothing was run") {
+			t.Errorf("%q: got error %v, want a refusal", bad, err)
+		}
+		if drv.StateSnapshot()["chart_type"] == "bar" {
+			t.Errorf("%q: the click before it ran", bad)
+		}
+	}
+}
+
+func TestDesktopActMovesRelativelyAndWaits(t *testing.T) {
+	ctx := context.Background()
+	drv := driver.NewMockDriver()
+	cfg := config.Default()
+	srv := NewServer(cfg, drv, agent.NewEngine(cfg, drv, provider.NewMockBrain()))
+	if err := drv.MoveMouse(ctx, 100, 100, "fast"); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	if _, err := srv.callTool(ctx, "desktop_act", map[string]any{"commands": "move +10,-20\nwait 60"}); err != nil {
+		t.Fatal(err)
+	}
+	if d := time.Since(start); d < 60*time.Millisecond {
+		t.Errorf("wait 60 returned after %v", d)
+	}
+	if p, _ := drv.CursorPosition(ctx); p.X != 110 || p.Y != 80 {
+		t.Errorf("cursor at %+v, want 110,80", p)
+	}
+}
+
+type noOverlayDriver struct{ *driver.MockDriver }
+
+func (noOverlayDriver) Capabilities() driver.Capabilities { return driver.Capabilities{Name: "test"} }
+
+func TestDesktopAnnotateSaysWhenItCannotDraw(t *testing.T) {
+	cfg := config.Default()
+	drv := noOverlayDriver{driver.NewMockDriver()}
+	srv := NewServer(cfg, drv, agent.NewEngine(cfg, drv, provider.NewMockBrain()))
+	if _, err := srv.callTool(context.Background(), "desktop_annotate", map[string]any{"command": "point 1,2 : Here"}); err == nil {
+		t.Error("drawing reported success on a desktop that cannot show it")
+	}
+	if _, err := srv.callTool(context.Background(), "desktop_annotate", map[string]any{"command": "clear"}); err != nil {
+		t.Errorf("clear failed: %v", err)
 	}
 }

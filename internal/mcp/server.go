@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"time"
 
 	"github.com/HosniBelfeki/actilo/internal/agent"
 	"github.com/HosniBelfeki/actilo/internal/decide"
@@ -22,6 +23,9 @@ import (
 	"github.com/HosniBelfeki/actilo/internal/screen"
 	"github.com/HosniBelfeki/actilo/pkg/config"
 )
+
+// maxWaitMs keeps one wait command from blocking the server for long.
+const maxWaitMs = 60_000
 
 // Server serves MCP JSON-RPC 2.0 requests over line-delimited stdio.
 type Server struct {
@@ -182,6 +186,16 @@ func (s *Server) callTool(ctx context.Context, name string, args map[string]any)
 		if err != nil {
 			return nil, err
 		}
+		// Refuse a batch with a command this tool cannot run before any of it
+		// runs, instead of skipping the command and reporting it as done.
+		for _, cmd := range cmds {
+			if !mutatesDesktop(cmd.Kind) && cmd.Kind != dsl.CmdWait || cmd.Kind == dsl.CmdHold {
+				return nil, fmt.Errorf("desktop_act cannot run %q; nothing was run", cmd.Raw)
+			}
+			if cmd.Kind == dsl.CmdWait && cmd.Duration > maxWaitMs {
+				return nil, fmt.Errorf("wait takes at most %d ms, got %q; nothing was run", maxWaitMs, cmd.Raw)
+			}
+		}
 		dctx, _ := s.drv.Context(ctx)
 		elems, _ := s.drv.Elements(ctx, s.cfg.RedactPasswords)
 		mode := modes.Drive
@@ -232,6 +246,9 @@ func (s *Server) callTool(ctx context.Context, name string, args map[string]any)
 		}
 		switch cmd.Kind {
 		case dsl.CmdPoint, dsl.CmdRect, dsl.CmdCircle, dsl.CmdArrow, dsl.CmdLabel, dsl.CmdClear:
+			if cmd.Kind != dsl.CmdClear && !s.drv.Capabilities().NativeOverlay {
+				return nil, fmt.Errorf("guides can only be drawn on the screen on Windows for now")
+			}
 			if cmd.Kind == dsl.CmdClear {
 				err = s.drv.ClearOverlays(ctx, cmd.OverlayID)
 			} else {
@@ -308,6 +325,13 @@ func (s *Server) execDirect(ctx context.Context, cmd dsl.Command, elems []driver
 		return fmt.Errorf("element %d not found", cmd.ElementID)
 	case dsl.CmdMove:
 		px, py := screen.MapNormalized(cmd.X, cmd.Y, w, h)
+		if cmd.Relative {
+			cur, err := s.drv.CursorPosition(ctx)
+			if err != nil {
+				return err
+			}
+			px, py = cur.X+cmd.DeltaX, cur.Y+cmd.DeltaY
+		}
 		return s.drv.MoveMouse(ctx, px, py, cmd.Speed)
 	case dsl.CmdDrag:
 		x1, y1 := screen.MapNormalized(cmd.X, cmd.Y, w, h)
@@ -324,55 +348,14 @@ func (s *Server) execDirect(ctx context.Context, cmd dsl.Command, elems []driver
 		return s.drv.OpenApp(ctx, cmd.Text)
 	case dsl.CmdURL:
 		return s.drv.OpenURL(ctx, cmd.Text)
+	case dsl.CmdWait:
+		select {
+		case <-time.After(time.Duration(cmd.Duration) * time.Millisecond):
+			return nil
+		case <-ctx.Done():
+			return ctx.Err()
+		}
 	default:
-		return nil
-	}
-}
-
-func toolSchemas() []map[string]any {
-	return []map[string]any{
-		{
-			"name":        "desktop_snapshot",
-			"description": "Capture the current desktop screenshot (with 0..1000 grid), active window context, and accessibility elements.",
-			"inputSchema": map[string]any{"type": "object", "properties": map[string]any{}},
-		},
-		{
-			"name":        "desktop_elements",
-			"description": "List interactive UI controls (buttons, inputs, links) on the foreground window with password fields redacted.",
-			"inputSchema": map[string]any{"type": "object", "properties": map[string]any{}},
-		},
-		{
-			"name":        "desktop_act",
-			"description": "Execute one or more Actilo DSL commands (click, click_element, type, press, scroll, drag, open, url) gated by Actilo's safety policy.",
-			"inputSchema": map[string]any{
-				"type": "object",
-				"properties": map[string]any{
-					"commands": map[string]any{"type": "string", "description": "Newline-separated Actilo DSL commands"},
-				},
-				"required": []string{"commands"},
-			},
-		},
-		{
-			"name":        "desktop_annotate",
-			"description": "Draw non-destructive visual guides (point, rect, circle, arrow, label, clear) on the live HUD overlay.",
-			"inputSchema": map[string]any{
-				"type": "object",
-				"properties": map[string]any{
-					"command": map[string]any{"type": "string", "description": "Single overlay DSL line, e.g. 'point 250,400 #38bdf8 : Click here'"},
-				},
-				"required": []string{"command"},
-			},
-		},
-		{
-			"name":        "desktop_task",
-			"description": "Run a full autonomous multimodal computer-use goal on the desktop.",
-			"inputSchema": map[string]any{
-				"type": "object",
-				"properties": map[string]any{
-					"goal": map[string]any{"type": "string", "description": "Natural language task description"},
-				},
-				"required": []string{"goal"},
-			},
-		},
+		return fmt.Errorf("desktop_act cannot run %q", cmd.Raw)
 	}
 }
