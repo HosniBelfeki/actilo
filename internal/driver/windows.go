@@ -12,7 +12,6 @@ import (
 	"sync"
 	"syscall"
 	"time"
-	"unicode/utf16"
 	"unsafe"
 )
 
@@ -572,28 +571,9 @@ func (w *WindowsDriver) Scroll(ctx context.Context, px, py int, direction string
 	return nil
 }
 
-// TypeText synthesizes Unicode keystrokes for any UTF-8 text.
-func (w *WindowsDriver) TypeText(_ context.Context, text string) error {
-	ensureForeignFocus()
-	units := utf16.Encode([]rune(text))
-	for _, u := range units {
-		down := winKbdInput{
-			Type: inputKeyboard,
-			Ki:   keybdInput{WScan: u, DwFlags: keyEventUnicode},
-		}
-		up := winKbdInput{
-			Type: inputKeyboard,
-			Ki:   keybdInput{WScan: u, DwFlags: keyEventUnicode | keyEventKeyUp},
-		}
-		inputs := [2]winKbdInput{down, up}
-		procSendInput.Call(2, uintptr(unsafe.Pointer(&inputs[0])), unsafe.Sizeof(down))
-		time.Sleep(8 * time.Millisecond)
-	}
-	return nil
-}
-
 // PressKey sends a key or key chord (e.g., "ctrl+l", "win+r", "Return", "alt+Tab").
-func (w *WindowsDriver) PressKey(_ context.Context, chord string, count int) error {
+// A repeated press stops when ctx is cancelled.
+func (w *WindowsDriver) PressKey(ctx context.Context, chord string, count int) error {
 	if count <= 0 {
 		count = 1
 	}
@@ -601,35 +581,44 @@ func (w *WindowsDriver) PressKey(_ context.Context, chord string, count int) err
 	if err != nil {
 		return err
 	}
-	ensureForeignFocus()
-	for i := 0; i < count; i++ {
-		for _, vk := range vks {
-			sendVK(vk, false)
-		}
-		time.Sleep(25 * time.Millisecond)
-		for j := len(vks) - 1; j >= 0; j-- {
-			sendVK(vks[j], true)
-		}
-		if i+1 < count {
-			time.Sleep(40 * time.Millisecond)
-		}
+	if err := ctx.Err(); err != nil {
+		return err
 	}
-	return nil
+	ensureForeignFocus()
+	return pressRepeatedly(ctx, count, 25*time.Millisecond, 40*time.Millisecond,
+		func() {
+			for _, vk := range vks {
+				sendVK(vk, false)
+			}
+		},
+		func() {
+			for i := len(vks) - 1; i >= 0; i-- {
+				sendVK(vks[i], true)
+			}
+		})
 }
 
 // HoldKey presses a key down until ReleaseKeys is called.
-func (w *WindowsDriver) HoldKey(_ context.Context, key string) error {
+func (w *WindowsDriver) HoldKey(ctx context.Context, key string) error {
 	vks, err := parseWinChord(key)
 	if err != nil {
 		return err
 	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	ensureForeignFocus()
 	w.mu.Lock()
+	defer w.mu.Unlock()
+	// Stop cancels ctx, then releases the held keys under this lock. Checking
+	// again here means a key can never go down after that release.
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	for _, vk := range vks {
 		w.heldKeys[vk] = true
 		sendVK(vk, false)
 	}
-	w.mu.Unlock()
 	return nil
 }
 

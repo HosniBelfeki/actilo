@@ -2,6 +2,12 @@
 
 All notable changes to Actilo. The project follows [Semantic Versioning](https://semver.org/): until 1.0.0, minor versions may change the protocol and the settings.
 
+## Unreleased
+
+### Fixed
+- On Windows, Stop, double Esc and a mouse takeover now end text that is still being typed, and repeated key presses. Before, a long text kept going into whichever window had the focus ([#11](https://github.com/HosniBelfeki/actilo/issues/11)).
+- On Windows, text typed into the Windows 11 Notepad no longer comes out as repeated and missing letters.
+
 ## 0.1.1 (23 December 2026)
 
 ### Added
