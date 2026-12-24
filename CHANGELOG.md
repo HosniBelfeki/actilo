@@ -2,7 +2,7 @@
 
 All notable changes to Actilo. The project follows [Semantic Versioning](https://semver.org/): until 1.0.0, minor versions may change the protocol and the settings.
 
-## Unreleased
+## 0.1.2 (24 December 2026)
 
 ### Fixed
 - On Windows, Stop, double Esc and a mouse takeover now end text that is still being typed, and repeated key presses. Before, a long text kept going into whichever window had the focus ([#11](https://github.com/HosniBelfeki/actilo/issues/11)).
