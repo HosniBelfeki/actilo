@@ -137,6 +137,8 @@ func Describe(cmd dsl.Command, label ElementLabel, preview bool) string {
 			host = strings.TrimPrefix(u.Host, "www.")
 		}
 		out = verb("Opening ", "Would open ") + host
+	case dsl.CmdWait:
+		out = verb("Waiting", "Would wait")
 	case dsl.CmdMove:
 		out = verb("Moving", "Would move")
 	case dsl.CmdPoint, dsl.CmdRect, dsl.CmdCircle, dsl.CmdArrow, dsl.CmdLabel:

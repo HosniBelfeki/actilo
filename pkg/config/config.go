@@ -59,6 +59,7 @@ type Config struct {
 	ConfirmTimeout     time.Duration `json:"confirm_timeout"`
 	ConfirmAllActions  bool          `json:"confirm_all_actions"`
 	MouseTakeoverPx    int           `json:"mouse_takeover_px"`
+	Presence           bool          `json:"presence"` // show who controls the screen while an MCP client does
 	TraceDir           string        `json:"trace_dir"`
 	RedactPasswords    bool          `json:"redact_passwords"`
 	VoiceReplies       bool          `json:"voice_replies"`
@@ -140,6 +141,7 @@ func Default() Config {
 		ConfirmTimeout:     30 * time.Second,
 		ConfirmAllActions:  false,
 		MouseTakeoverPx:    40,
+		Presence:           true,
 		TraceDir:           "",
 		RedactPasswords:    true,
 		VoiceReplies:       false,
@@ -363,6 +365,9 @@ func applyEnv(cfg *Config) {
 	}
 	if v := strings.TrimSpace(os.Getenv("ACTILO_GRID")); v != "" {
 		cfg.GridOverlay = parseBool(v, cfg.GridOverlay)
+	}
+	if v := strings.TrimSpace(os.Getenv("ACTILO_PRESENCE")); v != "" {
+		cfg.Presence = parseBool(v, cfg.Presence)
 	}
 	if v := strings.TrimSpace(os.Getenv("ACTILO_CONFIRM_ALL")); v != "" {
 		cfg.ConfirmAllActions = parseBool(v, cfg.ConfirmAllActions)

@@ -39,7 +39,7 @@ flowchart LR
 | `internal/provider` | Streaming model clients: OpenAI-compatible (OpenAI, OpenRouter, Vercel AI Gateway, Ollama), Anthropic, Gemini, Gemini Live, offline mock. |
 | `internal/driver` | Windows (Win32 input, UI Automation, native overlay and pill), macOS (screencapture, Quartz events through JavaScript for Automation, the accessibility tree through System Events; no cgo), X11 (xdotool), and the stateful mock desktop. |
 | `internal/hud` | Embedded dashboard, REST, SSE and WebSocket API, origin and token guard. |
-| `internal/mcp` | MCP server on stdio. |
+| `internal/mcp` | MCP server on stdio, with the stop and the on-screen presence of the connected agent. |
 | `pkg/protocol` | Public protocol constants and request types. |
 | `pkg/config` | Configuration from defaults, `~/.actilo/config.json` and environment. Keys are never written to disk. |
 

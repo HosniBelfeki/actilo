@@ -58,4 +58,6 @@ The run pauses, the HUD shows an approval card and an amber border, and the targ
 ## Human control
 
 - Esc twice (global hotkey on Windows, or in the HUD), the Stop button, or moving the mouse more than `mouse_takeover_px` stops the run and releases held keys.
+- The same applies to `desktop_act` and `desktop_task` from an MCP client. Esc twice works on Windows. On macOS and Linux, moving the mouse stops `desktop_act` while it types, presses keys or waits. After a stop, both tools are refused for 10 seconds, and the agent is told to ask you before it goes on.
+- On Windows, waves of light around the screen, the agent's own cursor and a badge show that an MCP client is acting. The badge shows the name the client gives itself, which is not proof of who it is. Typed text is never shown. The layer is left out of screen captures, and `ACTILO_PRESENCE=false` turns it off (stopping still works).
 - Typing in the HUD or the pill while a run is active steers it; completed steps are not repeated.

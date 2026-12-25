@@ -265,6 +265,8 @@ print(actilo.run_and_wait("where is the export button?")["message"])
 }
 ```
 
+On Windows you always see who is in control. While an MCP client acts, waves of light run around the screen, the agent's own cursor glides to each target, and a badge names the client and the current step. Press Esc twice or move the mouse and it stops, and it has to ask you before it goes on. The agent's screenshots contain none of this.
+
 [![Actilo MCP server on Glama](https://glama.ai/mcp/servers/HosniBelfeki/actilo/badges/score.svg)](https://glama.ai/mcp/servers/HosniBelfeki/actilo)
 
 Actilo is listed on [Glama](https://glama.ai/mcp/servers/HosniBelfeki/actilo), where you can browse its tools and check its quality score before you install it.

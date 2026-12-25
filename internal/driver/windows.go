@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 	"unsafe"
@@ -142,7 +143,9 @@ type WindowsDriver struct {
 	overlays []OverlayShape
 	heldKeys map[uint16]bool
 	overlay  *windowsOverlay
+	presence *windowsPresence
 	uia      *uiaBridge
+	ownEsc   atomic.Int64 // when Actilo itself last pressed Esc, in Unix ms
 }
 
 // NewWindowsDriver initializes per-monitor DPI awareness and returns a native WindowsDriver.
@@ -157,6 +160,7 @@ func NewWindowsDriver() *WindowsDriver {
 	d := &WindowsDriver{
 		heldKeys: make(map[uint16]bool),
 		uia:      newUIABridge(),
+		presence: newWindowsPresence(),
 	}
 	d.overlay = newWindowsOverlay()
 	return d
@@ -263,6 +267,9 @@ func (w *WindowsDriver) WatchHotkey(ctx context.Context, onTrigger func()) {
 	}
 }
 
+// ownEscWindow covers the time between two looks at the keyboard.
+const ownEscWindow = 150 * time.Millisecond
+
 // WatchDoubleEsc invokes onStop whenever the user taps Escape twice anywhere in Windows.
 func (w *WindowsDriver) WatchDoubleEsc(ctx context.Context, onStop func()) {
 	ticker := time.NewTicker(45 * time.Millisecond)
@@ -278,7 +285,9 @@ func (w *WindowsDriver) WatchDoubleEsc(ctx context.Context, onStop func()) {
 		case <-ticker.C:
 			state, _, _ := procGetAsyncKeyState.Call(uintptr(vkEscape))
 			isDown := (state & 0x8000) != 0
-			if isDown && !wasDown {
+			// Esc pressed by the agent is not the user asking to stop.
+			own := time.Since(time.UnixMilli(w.ownEsc.Load())) < ownEscWindow
+			if isDown && !wasDown && !own {
 				now := time.Now()
 				if !lastTap.IsZero() && now.Sub(lastTap) < 650*time.Millisecond {
 					lastTap = time.Time{}
@@ -485,6 +494,7 @@ func makeFramelessRoundedTopMost(hwnd uintptr) {
 
 // MoveMouse moves the real Windows cursor smoothly or instantaneously.
 func (w *WindowsDriver) MoveMouse(ctx context.Context, px, py int, speed string) error {
+	w.presence.follow(px, py)
 	if speed == "deliberate" || speed == "balanced" {
 		cur, err := w.CursorPosition(ctx)
 		if err == nil {
@@ -516,11 +526,15 @@ func (w *WindowsDriver) Click(ctx context.Context, px, py int, button string, co
 	if count <= 0 {
 		count = 1
 	}
+	if err := w.GlideTo(ctx, px, py); err != nil {
+		return err
+	}
 	if err := w.MoveMouse(ctx, px, py, "fast"); err != nil {
 		return err
 	}
 	downFlag, upFlag := winMouseFlags(button)
 	return withPointClear(px, py, func() error {
+		w.presence.click()
 		for i := 0; i < count; i++ {
 			sendMouseButton(downFlag)
 			time.Sleep(25 * time.Millisecond)
@@ -536,10 +550,14 @@ func (w *WindowsDriver) Click(ctx context.Context, px, py int, button string, co
 // Drag drags from (x1, y1) to (x2, y2).
 func (w *WindowsDriver) Drag(ctx context.Context, x1, y1, x2, y2 int, button string) error {
 	downFlag, upFlag := winMouseFlags(button)
+	if err := w.GlideTo(ctx, x1, y1); err != nil {
+		return err
+	}
 	if err := w.MoveMouse(ctx, x1, y1, "fast"); err != nil {
 		return err
 	}
 	return withPointClear(x1, y1, func() error {
+		w.presence.click()
 		sendMouseButton(downFlag)
 		defer sendMouseButton(upFlag)
 		return w.MoveMouse(ctx, x2, y2, "balanced")
@@ -552,6 +570,9 @@ func (w *WindowsDriver) Scroll(ctx context.Context, px, py int, direction string
 		count = 3
 	}
 	if px > 0 || py > 0 {
+		if err := w.GlideTo(ctx, px, py); err != nil {
+			return err
+		}
 		_ = w.MoveMouse(ctx, px, py, "fast")
 	}
 	flag := uint32(mouseEventWheel)
@@ -588,6 +609,9 @@ func (w *WindowsDriver) PressKey(ctx context.Context, chord string, count int) e
 	return pressRepeatedly(ctx, count, 25*time.Millisecond, 40*time.Millisecond,
 		func() {
 			for _, vk := range vks {
+				if vk == vkEscape {
+					w.ownEsc.Store(time.Now().UnixMilli())
+				}
 				sendVK(vk, false)
 			}
 		},
@@ -739,6 +763,9 @@ func (w *WindowsDriver) UseWebUI(on bool) {
 func (w *WindowsDriver) SetCompanion(state, caption string) {
 	if w.overlay != nil {
 		w.overlay.SetCompanion(state, caption)
+	}
+	if caption != "" {
+		w.presence.caption(caption)
 	}
 }
 

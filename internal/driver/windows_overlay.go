@@ -110,6 +110,7 @@ type windowsOverlay struct {
 	lensState   string
 	lensCaption string
 	webUI       bool
+	guidesOnly  bool
 	dirty       bool
 }
 
@@ -117,6 +118,15 @@ type windowsOverlay struct {
 func (o *windowsOverlay) SetWebUI(on bool) {
 	o.mu.Lock()
 	o.webUI = on
+	o.dirty = true
+	o.mu.Unlock()
+}
+
+// setGuidesOnly leaves only the guides (boxes, arrows, labels) to this layer,
+// because the presence layer shows who is in control and what happens.
+func (o *windowsOverlay) setGuidesOnly(on bool) {
+	o.mu.Lock()
+	o.guidesOnly = on
 	o.dirty = true
 	o.mu.Unlock()
 }
@@ -240,6 +250,10 @@ func (o *windowsOverlay) Run(ctx context.Context) {
 				lens = lensView{}
 				banner, amber = "", false
 				shapes = nil
+			}
+			if o.guidesOnly {
+				lens = lensView{}
+				banner, amber = "", false
 			}
 			o.mu.Unlock()
 
