@@ -519,7 +519,15 @@ func cmdMCP(ctx context.Context, args []string) error {
 	if ov, ok := drv.(interface{ StartOverlay(context.Context) }); ok {
 		ov.StartOverlay(ctx)
 	}
+	if p, ok := drv.(driver.Presenter); ok && cfg.Presence {
+		p.StartPresence(ctx, cfg.MouseTakeoverPx)
+	}
 	srv := mcp.NewServer(cfg, drv, engine)
+	if esc, ok := drv.(interface {
+		WatchDoubleEsc(context.Context, func())
+	}); ok {
+		go esc.WatchDoubleEsc(ctx, srv.StopByUser)
+	}
 	return srv.Serve(ctx, os.Stdin, os.Stdout)
 }
 

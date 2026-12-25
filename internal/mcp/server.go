@@ -8,12 +8,14 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
 	"time"
 
 	"github.com/HosniBelfeki/actilo/internal/agent"
+	"github.com/HosniBelfeki/actilo/internal/companion"
 	"github.com/HosniBelfeki/actilo/internal/decide"
 	"github.com/HosniBelfeki/actilo/internal/driver"
 	"github.com/HosniBelfeki/actilo/internal/dsl"
@@ -34,6 +36,7 @@ type Server struct {
 	engine    *agent.Engine
 	policy    safety.Policy
 	processor screen.Processor
+	sess      session
 }
 
 // NewServer constructs an MCP stdio server backed by driver + engine.
@@ -105,6 +108,15 @@ func (s *Server) handle(ctx context.Context, req rpcRequest) rpcResponse {
 
 	switch req.Method {
 	case "initialize":
+		var params struct {
+			ClientInfo struct {
+				Name  string `json:"name"`
+				Title string `json:"title"`
+			} `json:"clientInfo"`
+		}
+		// A client without a name is still welcome; the user then sees "An agent".
+		_ = json.Unmarshal(req.Params, &params)
+		s.setAgent(params.ClientInfo.Name, params.ClientInfo.Title)
 		resp.Result = map[string]any{
 			"protocolVersion": "2024-11-05",
 			"capabilities": map[string]any{
@@ -128,7 +140,7 @@ func (s *Server) handle(ctx context.Context, req rpcRequest) rpcResponse {
 			resp.Error = &rpcError{Code: -32602, Message: "invalid params: " + err.Error()}
 			return resp
 		}
-		res, err := s.callTool(ctx, params.Name, params.Arguments)
+		res, err := s.runTool(ctx, params.Name, params.Arguments)
 		if err != nil {
 			resp.Result = map[string]any{
 				"isError": true,
@@ -207,8 +219,12 @@ func (s *Server) callTool(ctx context.Context, name string, args map[string]any)
 		executed := make([]string, 0, len(cmds))
 		var previewed []string
 		for _, cmd := range cmds {
+			if cause := userStop(ctx, nil); cause != nil {
+				return nil, errors.New(stoppedMessage(cause, executed))
+			}
 			dec := gate.Check(ctx, s.policy, decider, cmd, elems)
 			if dec.Blocked {
+				s.noteBlocked(dec.Reason)
 				return nil, fmt.Errorf("safety gate blocked %q (%s): %s", cmd.Raw, dec.RuleID, dec.Reason)
 			}
 			if mutatesDesktop(cmd.Kind) && !mode.Acts() {
@@ -219,13 +235,21 @@ func (s *Server) callTool(ctx context.Context, name string, args map[string]any)
 				if dec.NeedsConfirm {
 					note = "would ask first: " + dec.Reason
 				}
+				s.showStep(cmd, elems, dctx, true)
+				s.previewGlide(ctx, cmd, elems, dctx)
 				previewed = append(previewed, fmt.Sprintf("%s  (%s)", cmd.Raw, note))
 				continue
 			}
 			if dec.NeedsConfirm {
+				s.noteBlocked(dec.Reason)
 				return nil, fmt.Errorf("safety gate triggered on %q (%s): %s", cmd.Raw, dec.RuleID, dec.Reason)
 			}
-			if err := s.execDirect(ctx, cmd, elems, dctx); err != nil {
+			s.showStep(cmd, elems, dctx, false)
+			if err := s.runStep(ctx, cmd, elems, dctx); err != nil {
+				if cause := userStop(ctx, err); cause != nil {
+					s.stop(cause, time.Now())
+					return nil, errors.New(stoppedMessage(cause, executed))
+				}
 				return nil, err
 			}
 			executed = append(executed, cmd.Raw)
@@ -282,7 +306,15 @@ func (s *Server) callTool(ctx context.Context, name string, args map[string]any)
 		if s.engine == nil {
 			return nil, fmt.Errorf("agent engine not initialized")
 		}
+		s.show(driver.PresenceView{State: s.presenceState(), Active: true, Caption: "Starting a task"})
 		res, err := s.engine.Run(ctx, goal)
+		if cause := userStop(ctx, err); cause != nil {
+			return nil, errors.New(stoppedMessage(cause, nil))
+		}
+		if res.State == agent.StateStopped && s.engine.Lens() == companion.Handoff {
+			s.stop(errStopMouse, time.Now())
+			return nil, errors.New(stoppedMessage(errStopMouse, nil))
+		}
 		if err != nil {
 			return nil, err
 		}

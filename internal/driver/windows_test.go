@@ -13,7 +13,7 @@ import (
 func TestWindowsKeyboardRefusesCancelledContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	w := &WindowsDriver{heldKeys: map[uint16]bool{}}
+	w := &WindowsDriver{heldKeys: map[uint16]bool{}, presence: newWindowsPresence()}
 
 	for name, call := range map[string]func() error{
 		"TypeText": func() error { return w.TypeText(ctx, "a") },

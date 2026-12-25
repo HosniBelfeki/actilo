@@ -2,6 +2,14 @@
 
 All notable changes to Actilo. The project follows [Semantic Versioning](https://semver.org/): until 1.0.0, minor versions may change the protocol and the settings.
 
+## Unreleased
+
+### Added
+- On Windows, you see when an MCP client such as Claude Code, Codex or Cursor uses your computer: waves of light around the screen that react to each click, a cursor of its own that glides to each target, an outline on the control it is about to click, and a badge with the client's name, the current step and how to stop it. Typed text is never shown, and none of this appears in the screenshots the agent gets. Turn it off with `ACTILO_PRESENCE=false`.
+
+### Security
+- MCP: you can now stop `desktop_act`. Esc twice (Windows) or moving the mouse ends the call, the agent is told to ask you before it goes on, and new actions are refused for 10 seconds.
+
 ## 0.1.2 (24 December 2026)
 
 ### Fixed
