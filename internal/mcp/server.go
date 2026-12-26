@@ -167,11 +167,12 @@ func (s *Server) callTool(ctx context.Context, name string, args map[string]any)
 			return nil, err
 		}
 		dctx, _ := s.drv.Context(ctx)
-		elems, _ := s.drv.Elements(ctx, s.cfg.RedactPasswords)
-		metaJSON, _ := json.MarshalIndent(map[string]any{
-			"context":  dctx,
-			"elements": elems,
-		}, "", "  ")
+		elems, elemsErr := s.drv.Elements(ctx, s.cfg.RedactPasswords)
+		meta := map[string]any{"context": dctx, "elements": elems}
+		if elemsErr != nil {
+			meta["elements_error"] = elemsErr.Error()
+		}
+		metaJSON, _ := json.MarshalIndent(meta, "", "  ")
 		return map[string]any{
 			"content": []map[string]any{
 				{"type": "text", "text": string(metaJSON)},
@@ -209,7 +210,8 @@ func (s *Server) callTool(ctx context.Context, name string, args map[string]any)
 			}
 		}
 		dctx, _ := s.drv.Context(ctx)
-		elems, _ := s.drv.Elements(ctx, s.cfg.RedactPasswords)
+		elems, elemsErr := s.drv.Elements(ctx, s.cfg.RedactPasswords)
+		unread := errors.Is(elemsErr, driver.ErrControlsUnread)
 		mode := modes.Drive
 		var decider decide.Decider = decide.NewLocal()
 		if s.engine != nil {
@@ -223,6 +225,9 @@ func (s *Server) callTool(ctx context.Context, name string, args map[string]any)
 				return nil, errors.New(stoppedMessage(cause, executed))
 			}
 			dec := gate.Check(ctx, s.policy, decider, cmd, elems)
+			if unread {
+				dec = gate.CheckUnread(ctx, s.policy, decider, cmd)
+			}
 			if dec.Blocked {
 				s.noteBlocked(dec.Reason)
 				return nil, fmt.Errorf("safety gate blocked %q (%s): %s", cmd.Raw, dec.RuleID, dec.Reason)

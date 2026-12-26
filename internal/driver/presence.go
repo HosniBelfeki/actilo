@@ -9,7 +9,7 @@ import (
 )
 
 // Presence is what the person at the computer sees while an agent controls it:
-// waves of light around the screen, a cursor of the agent's own that glides to each
+// waves of light around the window it works in, a cursor of the agent's own that glides to each
 // target, and a badge that names the agent and says how to stop it. It is
 // drawn above every app, lets clicks through, and is left out of the
 // screenshots the agent sees.
@@ -54,7 +54,7 @@ type Presenter interface {
 const (
 	// presenceLinger keeps the layer up between two requests, while the agent
 	// decides what to do next, so it does not blink on every step.
-	presenceLinger = 8 * time.Second
+	presenceLinger = 12 * time.Second
 	presenceFade   = 220 * time.Millisecond
 
 	splashTime = 720 * time.Millisecond
@@ -134,4 +134,19 @@ func (v PresenceView) title() string {
 	default:
 		return name + " is using your computer"
 	}
+}
+
+// placeBadge puts a badge of w by h pixels at the bottom of the window, inside
+// it when it is large, and below it when it is small and would lose controls.
+func placeBadge(win, area image.Rectangle, w, h int, scale float64) image.Point {
+	px := func(v float64) int { return int(math.Round(v * scale)) }
+	y := win.Max.Y - h - px(14)
+	if win.Dx() < px(800) && win.Max.Y+h <= area.Max.Y+px(badgeShadow) {
+		y = win.Max.Y - px(4)
+	}
+	x := (win.Min.X+win.Max.X)/2 - w/2
+	return image.Pt(
+		max(area.Min.X, min(x, area.Max.X-w)),
+		max(area.Min.Y, min(y, area.Max.Y-h)),
+	)
 }

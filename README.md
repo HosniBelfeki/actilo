@@ -265,7 +265,12 @@ print(actilo.run_and_wait("where is the export button?")["message"])
 }
 ```
 
-On Windows you always see who is in control. While an MCP client acts, waves of light run around the screen, the agent's own cursor glides to each target, and a badge names the client and the current step. Press Esc twice or move the mouse and it stops, and it has to ask you before it goes on. The agent's screenshots contain none of this.
+<p align="center">
+  <img src="docs/media/actilo-mcp.webp" width="860" alt="Antigravity uses a browser through Actilo on Windows: it opens actilo.github.io in a new tab, shows the four modes and goes to the GitHub page. Waves of light run around the browser, and a badge names the agent.">
+  <br><sub>Antigravity using Actilo on Windows. Waiting time is cut.</sub>
+</p>
+
+On Windows you always see who is in control. While an MCP client acts, waves of light run around the window it works in, the agent's own cursor glides to each target, and a badge names the client and the current step. Press Esc twice or move the mouse and it stops, and it has to ask you before it goes on. The agent's screenshots contain none of this.
 
 [![Actilo MCP server on Glama](https://glama.ai/mcp/servers/HosniBelfeki/actilo/badges/score.svg)](https://glama.ai/mcp/servers/HosniBelfeki/actilo)
 

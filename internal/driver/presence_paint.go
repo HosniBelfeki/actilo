@@ -144,7 +144,7 @@ func paintCursor(c *canvas, state PresenceState, scale, press, tx, ty float64) {
 	})
 }
 
-// frameStrips cuts the border of the screen into four strips. Four small
+// frameStrips cuts the border of a window into four strips. Four small
 // windows cost far less to animate than one that covers the whole screen, and
 // Windows does not mistake them for a full-screen app.
 func frameStrips(sw, sh int, scale float64) [4][4]int {

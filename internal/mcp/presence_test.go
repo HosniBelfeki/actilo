@@ -213,3 +213,37 @@ func TestDisplayName(t *testing.T) {
 		}
 	}
 }
+
+func TestMovingTheMouseBetweenCallsStopsTheAgent(t *testing.T) {
+	srv, drv := newWatched(t, modes.Drive)
+	if err := act(srv, "click_element 1"); err != nil {
+		t.Fatal(err)
+	}
+	// Reading the screen in between does not end the watch.
+	if _, err := srv.runTool(context.Background(), "desktop_elements", nil); err != nil {
+		t.Fatal(err)
+	}
+	_ = drv.MoveMouse(context.Background(), 5, 5, "fast")
+	for range 100 {
+		if srv.paused(time.Now()) != nil {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if err := act(srv, "click_element 1"); err == nil || !strings.Contains(err.Error(), "moved the mouse") {
+		t.Fatalf("error = %v, want the stop", err)
+	}
+	if drv.last().State != driver.PresenceStopped {
+		t.Errorf("last view = %+v", drv.last())
+	}
+}
+
+func TestTheAgentsOwnMovesAreNotATakeover(t *testing.T) {
+	srv, _ := newWatched(t, modes.Drive)
+	for i := range 6 {
+		if err := act(srv, []string{"move 100,100", "move 900,900"}[i%2]); err != nil {
+			t.Fatalf("move %d: %v", i, err)
+		}
+		time.Sleep(120 * time.Millisecond)
+	}
+}

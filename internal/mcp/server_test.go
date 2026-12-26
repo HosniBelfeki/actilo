@@ -177,3 +177,31 @@ func TestDesktopAnnotateSaysWhenItCannotDraw(t *testing.T) {
 		t.Errorf("clear failed: %v", err)
 	}
 }
+
+type unreadDriver struct{ *driver.MockDriver }
+
+func (unreadDriver) Elements(context.Context, bool) ([]driver.Element, error) {
+	return nil, driver.ErrControlsUnread
+}
+
+func TestUnreadControlsStopClicksByPosition(t *testing.T) {
+	cfg := config.Default()
+	drv := unreadDriver{driver.NewMockDriver()}
+	srv := NewServer(cfg, drv, agent.NewEngine(cfg, drv, provider.NewMockBrain()))
+	act := func(line string) error {
+		_, err := srv.callTool(context.Background(), "desktop_act", map[string]any{"commands": line})
+		return err
+	}
+	for _, line := range []string{"click 500,500", "doubleclick 500,500", "rightclick 500,500"} {
+		if err := act(line); err == nil || !strings.Contains(err.Error(), "controls_unread") {
+			t.Errorf("%s: error = %v, want a refusal", line, err)
+		}
+	}
+	if err := act("press Tab"); err != nil {
+		t.Errorf("the keyboard is refused too: %v", err)
+	}
+	res, err := srv.callTool(context.Background(), "desktop_snapshot", nil)
+	if err != nil || !strings.Contains(res["content"].([]map[string]any)[0]["text"].(string), "elements_error") {
+		t.Errorf("the snapshot does not say that the controls are missing: %v", err)
+	}
+}

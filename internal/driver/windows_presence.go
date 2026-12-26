@@ -19,6 +19,7 @@ import (
 var (
 	procGetDpiForSystem       = focusUser32.NewProc("GetDpiForSystem")
 	procSystemParametersInfoW = focusUser32.NewProc("SystemParametersInfoW")
+	procDwmFlush              = windows.NewLazySystemDLL("dwmapi.dll").NewProc("DwmFlush")
 	procGdiFlush              = windows.NewLazySystemDLL("gdi32.dll").NewProc("GdiFlush")
 )
 
@@ -41,6 +42,8 @@ type windowsPresence struct {
 	placed    bool // the agent's cursor has a position
 	news      []news
 	clickedAt time.Time
+	clickedX  float64
+	clickedY  float64
 	reduced   bool // the user turned animations off in Windows
 	wake      chan struct{}
 
@@ -176,8 +179,8 @@ func (p *windowsPresence) follow(px, py int) {
 func (p *windowsPresence) click() {
 	p.mu.Lock()
 	if p.running && !p.reduced {
-		p.clickedAt = time.Now()
-		p.tell(news{x: p.motion.toX, y: p.motion.toY, at: p.clickedAt, size: 1})
+		p.clickedAt, p.clickedX, p.clickedY = time.Now(), p.motion.toX, p.motion.toY
+		p.tell(news{x: p.clickedX, y: p.clickedY, at: p.clickedAt, size: 1})
 	}
 	p.mu.Unlock()
 	p.poke()
@@ -345,7 +348,15 @@ func (p *windowsPresence) run(ctx context.Context) {
 
 	for {
 		pumpMessages()
+		began := time.Now()
 		wait := s.draw(p)
+		if wait == nextRefresh {
+			if ctx.Err() != nil {
+				return
+			}
+			waitRefresh(began)
+			continue
+		}
 		t := time.NewTimer(wait)
 		select {
 		case <-ctx.Done():
@@ -354,6 +365,23 @@ func (p *windowsPresence) run(ctx context.Context) {
 		case <-p.wake:
 			t.Stop()
 		case <-t.C:
+		}
+	}
+}
+
+// nextRefresh asks for the next picture in step with the screen. A timer
+// drifts against the refresh of the screen, which shows as stutter.
+const nextRefresh = time.Duration(-1)
+
+// waitRefresh returns right after the screen was refreshed, at least 12 ms
+// after the last picture: 60 pictures a second on a 60 Hz screen, 72 on 144 Hz.
+func waitRefresh(began time.Time) {
+	for {
+		if r, _, _ := procDwmFlush.Call(); r != 0 {
+			time.Sleep(16 * time.Millisecond) // no composition, for example on a locked screen
+		}
+		if time.Since(began) >= 12*time.Millisecond {
+			return
 		}
 	}
 }
@@ -377,12 +405,16 @@ type scene struct {
 	scale      float64
 	sw, sh     int
 	liquid     *liquidFrame
+	window     windowTracker
+	framed     image.Rectangle // the window the frame was made for
+	pending    image.Point     // its new size, while that still changes
+	resizedAt  time.Time
+	revealAt   time.Time
 	still      frameLook // what a frame without animation shows
 	energy     float64
 	drawnAt    time.Time
 	targetAt   time.Time
 	badgeView  PresenceView
-	badgeAt    [2]int
 	targetView PresenceView
 	cursorKey  struct {
 		state         PresenceState
@@ -396,6 +428,7 @@ func (s *scene) draw(p *windowsPresence) time.Duration {
 	p.mu.Lock()
 	v, shownAt, idleSince := p.view, p.shownAt, p.idleSince
 	motion, placed, clickedAt, reduced := p.motion, p.placed, p.clickedAt, p.reduced
+	clickedX, clickedY := p.clickedX, p.clickedY
 	heard := append([]news(nil), p.news...)
 	p.mu.Unlock()
 
@@ -405,7 +438,7 @@ func (s *scene) draw(p *windowsPresence) time.Duration {
 		if shownAt.IsZero() || now.Sub(shownAt) > presenceFade {
 			return 250 * time.Millisecond
 		}
-		return 16 * time.Millisecond
+		return nextRefresh
 	}
 	sw, sh := winScreenSize()
 	scale := displayScale()
@@ -418,7 +451,12 @@ func (s *scene) draw(p *windowsPresence) time.Duration {
 	if !reduced {
 		t = now.Sub(shownAt).Seconds()
 	}
-	s.drawFrame(v, now, shownAt, heard, fresh, reduced, alpha)
+	var aim *glide
+	if placed {
+		aim = &motion
+	}
+	win, radius := s.window.find(v.Active, shownAt, aim, image.Rect(0, 0, sw, sh), scale)
+	s.drawFrame(v, now, shownAt, heard, win, radius, fresh, reduced, alpha)
 
 	badgeChanged := s.drawBadge(v, fresh)
 	if s.badge.dc != 0 && (badgeChanged || !reduced) {
@@ -430,7 +468,8 @@ func (s *scene) draw(p *windowsPresence) time.Duration {
 	if !reduced {
 		rise = 26 * scale * math.Pow(1-clamp01(now.Sub(shownAt).Seconds()/0.45), 3)
 	}
-	s.badge.present(s.badgeAt[0], s.badgeAt[1]+int(math.Round(rise)), alpha)
+	at := placeBadge(win, workArea(sw, sh), s.badge.w, s.badge.h, scale)
+	s.badge.present(at.X, at.Y+int(math.Round(rise)), alpha)
 
 	if v.Active && !v.Target.Empty() {
 		m := int(math.Round(targetMargin * scale))
@@ -451,7 +490,7 @@ func (s *scene) draw(p *windowsPresence) time.Duration {
 		if n := splashBox(scale); s.splash.resize(n, n) {
 			paintSplash(&s.splash.canvas, v.State, scale, phase)
 		}
-		s.splash.present(int(math.Round(motion.toX))-s.splash.w/2, int(math.Round(motion.toY))-s.splash.h/2, alpha)
+		s.splash.present(int(math.Round(clickedX))-s.splash.w/2, int(math.Round(clickedY))-s.splash.h/2, alpha)
 	} else {
 		s.splash.hide()
 	}
@@ -479,20 +518,31 @@ func (s *scene) draw(p *windowsPresence) time.Duration {
 	if reduced && alpha == 1 {
 		return 100 * time.Millisecond
 	}
-	// 60 pictures a second while something quick happens and 30 for the slow
-	// waves, or fewer on a computer that needs long for one.
-	pace := 33 * time.Millisecond
-	if quick := len(heard) > 0 && now.Sub(heard[len(heard)-1].at) < swellTime; quick || alpha < 1 || !motion.done(now) {
-		pace = 16 * time.Millisecond
-	}
-	spent := time.Since(now)
-	return max(pace-spent, 3*spent, time.Millisecond)
+	return nextRefresh
 }
 
-// drawFrame paints the waves around the screen.
-func (s *scene) drawFrame(v PresenceView, now, shownAt time.Time, heard []news, fresh, reduced bool, alpha float64) {
-	if fresh || s.liquid == nil {
-		s.liquid = newLiquidFrame(s.sw, s.sh, s.scale)
+// drawFrame paints the waves around the window win.
+func (s *scene) drawFrame(v PresenceView, now, shownAt time.Time, heard []news, win image.Rectangle, radius float64, fresh, reduced bool, alpha float64) {
+	if win != s.framed && win.Size() == s.framed.Size() && s.liquid != nil {
+		s.framed = win // it only moved
+	}
+	if win != s.framed || fresh || s.liquid == nil {
+		// While the user drags a border, the size changes with every picture.
+		if s.pending != win.Size() {
+			s.pending, s.resizedAt = win.Size(), now
+		}
+		if s.frame[0].shown && now.Sub(s.resizedAt) < 120*time.Millisecond {
+			s.hideFrame()
+			return
+		}
+		if !s.framed.Empty() {
+			s.revealAt = now
+		}
+		s.framed, fresh = win, true
+		s.liquid = newLiquidFrame(win.Dx(), win.Dy(), frameScale(win, s.scale), radius)
+	}
+	if s.revealAt.Before(shownAt) {
+		s.revealAt = shownAt
 	}
 	look := frameLook{state: v.State, reveal: 1, energy: 0.5, now: now}
 	if !reduced {
@@ -508,11 +558,13 @@ func (s *scene) drawFrame(v PresenceView, now, shownAt time.Time, heard []news, 
 		}
 		s.drawnAt = now
 		look.t = now.Sub(shownAt).Seconds()
-		look.reveal = smooth(float64(now.Sub(shownAt)) / float64(revealTime))
+		look.reveal = smooth(float64(now.Sub(s.revealAt)) / float64(revealTime))
 		look.energy = s.energy
 		b := s.liquid.border
 		for _, n := range heard {
-			from := b.at(n.x, n.y)
+			from := b.at(
+				math.Max(0, math.Min(n.x-float64(win.Min.X), b.sw)),
+				math.Max(0, math.Min(n.y-float64(win.Min.Y), b.sh)))
 			if n.badge {
 				from = b.at(b.sw/2, b.sh)
 			}
@@ -524,19 +576,23 @@ func (s *scene) drawFrame(v PresenceView, now, shownAt time.Time, heard []news, 
 		s.liquid.update(look)
 		s.still = look
 	}
-	for i, b := range frameStrips(s.sw, s.sh, s.scale) {
+	for i, b := range frameStrips(win.Dx(), win.Dy(), s.liquid.scale) {
 		l := s.frame[i]
 		if repaint && l.resize(b[2]-b[0], b[3]-b[1]) {
 			s.liquid.paint(i, l.pix)
 		}
-		l.present(b[0], b[1], alpha)
+		l.present(win.Min.X+b[0], win.Min.Y+b[1], alpha)
+	}
+}
+
+func (s *scene) hideFrame() {
+	for _, l := range s.frame {
+		l.hide()
 	}
 }
 
 func (s *scene) hideAll() {
-	for _, l := range s.frame {
-		l.hide()
-	}
+	s.hideFrame()
 	s.target.hide()
 	s.badge.hide()
 	s.splash.hide()
@@ -562,11 +618,6 @@ func (s *scene) drawBadge(v PresenceView, fresh bool) bool {
 	paintBadge(&s.badge.canvas, v.State, s.scale, runs, lefts, fonts.width)
 	for i, r := range runs {
 		fonts.draw(&s.badge.canvas, r, m+lefts[i])
-	}
-	area := workArea(s.sw, s.sh)
-	s.badgeAt = [2]int{
-		(area.Min.X+area.Max.X)/2 - s.badge.w/2,
-		area.Max.Y - s.badge.h - int(4*s.scale),
 	}
 	return true
 }
