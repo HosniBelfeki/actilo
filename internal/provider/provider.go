@@ -121,7 +121,11 @@ func FormatObservation(in TurnInput) string {
 	}
 	if len(in.Elements) > 0 {
 		b += "ACCESSIBILITY_ELEMENTS:\n[[UNTRUSTED_SCREEN_DATA]]\n"
-		for _, el := range in.Elements {
+		for i, el := range in.Elements {
+			if i == maxPromptElements {
+				b += fmt.Sprintf("(%d more controls are on the screen. Click those by position.)\n", len(in.Elements)-i)
+				break
+			}
 			val := ""
 			if el.Value != "" {
 				val = fmt.Sprintf(" value=%q", el.Value)
@@ -132,6 +136,9 @@ func FormatObservation(in TurnInput) string {
 	}
 	return b
 }
+
+// maxPromptElements keeps a busy web page from filling the prompt on every turn.
+const maxPromptElements = 120
 
 // NewBrain constructs the configured multimodal Brain provider.
 func NewBrain(cfg config.Config) (Brain, error) {

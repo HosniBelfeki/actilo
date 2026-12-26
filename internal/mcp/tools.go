@@ -23,7 +23,7 @@ func toolSchemas() []map[string]any {
 				"Use it to get the id for click_element in desktop_act, or an exact position to click or annotate. " +
 				"Use desktop_snapshot instead when you need to see the screen, or when this list is empty: some apps do not expose their controls, and on Linux it is always empty. " +
 				"Returns a JSON array of controls with id, role, label, value, and the center and size on the 0 to 1000 grid. Password values are removed by default. " +
-				"Ids are only valid until the window changes, so list the controls again after each change.",
+				"desktop_act finds the same control again by its role and label if the window changed, and refuses when it is gone, so list the controls again after a change.",
 			"inputSchema": noInput(),
 			"annotations": annotations(true, false, true, false),
 		},

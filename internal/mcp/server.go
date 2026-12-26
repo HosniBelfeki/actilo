@@ -37,6 +37,7 @@ type Server struct {
 	policy    safety.Policy
 	processor screen.Processor
 	sess      session
+	listed    []driver.Element // the controls the agent was last shown
 }
 
 // NewServer constructs an MCP stdio server backed by driver + engine.
@@ -168,27 +169,32 @@ func (s *Server) callTool(ctx context.Context, name string, args map[string]any)
 		}
 		dctx, _ := s.drv.Context(ctx)
 		elems, elemsErr := s.drv.Elements(ctx, s.cfg.RedactPasswords)
-		meta := map[string]any{"context": dctx, "elements": elems}
+		s.remember(elems)
+		ctxJSON, _ := json.Marshal(dctx)
+		text := fmt.Sprintf("{\n\"context\": %s,\n\"elements\": %s", ctxJSON, listJSON(elems))
 		if elemsErr != nil {
-			meta["elements_error"] = elemsErr.Error()
+			note, _ := json.Marshal(elemsErr.Error())
+			text += fmt.Sprintf(",\n\"elements_error\": %s", note)
 		}
-		metaJSON, _ := json.MarshalIndent(meta, "", "  ")
+		text += "\n}"
 		return map[string]any{
 			"content": []map[string]any{
-				{"type": "text", "text": string(metaJSON)},
+				{"type": "text", "text": text},
 				{"type": "image", "data": base64.StdEncoding.EncodeToString(frame.JPEG), "mimeType": "image/jpeg"},
 			},
 		}, nil
 
 	case "desktop_elements":
 		elems, err := s.drv.Elements(ctx, s.cfg.RedactPasswords)
-		if err != nil {
+		if err != nil && len(elems) == 0 {
 			return nil, err
 		}
-		b, _ := json.MarshalIndent(elems, "", "  ")
-		return map[string]any{
-			"content": []map[string]any{{"type": "text", "text": string(b)}},
-		}, nil
+		s.remember(elems)
+		content := []map[string]any{{"type": "text", "text": listJSON(elems)}}
+		if err != nil {
+			content = append(content, map[string]any{"type": "text", "text": "Note: " + err.Error() + "."})
+		}
+		return map[string]any{"content": content}, nil
 
 	case "desktop_act":
 		commandsStr, _ := args["commands"].(string)
@@ -211,7 +217,15 @@ func (s *Server) callTool(ctx context.Context, name string, args map[string]any)
 		}
 		dctx, _ := s.drv.Context(ctx)
 		elems, elemsErr := s.drv.Elements(ctx, s.cfg.RedactPasswords)
-		unread := errors.Is(elemsErr, driver.ErrControlsUnread)
+		// The agent chose its ids from the list it was given. The window may have
+		// changed since, so find the same controls again before anything runs.
+		for i := range cmds {
+			if cmds[i].Kind == dsl.CmdClickElement {
+				if cmds[i].ElementID, err = s.sameControl(cmds[i].ElementID, elems); err != nil {
+					return nil, err
+				}
+			}
+		}
 		mode := modes.Drive
 		var decider decide.Decider = decide.NewLocal()
 		if s.engine != nil {
@@ -224,10 +238,7 @@ func (s *Server) callTool(ctx context.Context, name string, args map[string]any)
 			if cause := userStop(ctx, nil); cause != nil {
 				return nil, errors.New(stoppedMessage(cause, executed))
 			}
-			dec := gate.Check(ctx, s.policy, decider, cmd, elems)
-			if unread {
-				dec = gate.CheckUnread(ctx, s.policy, decider, cmd)
-			}
+			dec := gate.CheckRead(ctx, s.policy, decider, cmd, elems, elemsErr)
 			if dec.Blocked {
 				s.noteBlocked(dec.Reason)
 				return nil, fmt.Errorf("safety gate blocked %q (%s): %s", cmd.Raw, dec.RuleID, dec.Reason)
