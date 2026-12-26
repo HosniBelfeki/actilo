@@ -1,0 +1,16 @@
+# Actilo
+
+> Actilo is an open-source (MIT) computer-use agent and MCP server for Windows, macOS (preview) and Linux (X11). It sees the screen, clicks and types, takes voice requests, and asks before risky steps. It is one Go binary and works with OpenAI, Anthropic, Google Gemini, OpenRouter, Vercel AI Gateway and local Ollama models.
+
+Actilo is free. Users bring their own model key or run a local model. It has no telemetry. Modes: Drive, Background, Guide and Dry run.
+
+## Docs
+- [README](https://github.com/HosniBelfeki/actilo/blob/main/README.md): features, installation, comparison with other agents
+- [Safety](https://github.com/HosniBelfeki/actilo/blob/main/docs/SAFETY.md): approvals, blocks, redaction and how to stop it
+- [Protocol](https://github.com/HosniBelfeki/actilo/blob/main/docs/PROTOCOL.md): REST, WebSocket and SSE
+- [Architecture](https://github.com/HosniBelfeki/actilo/blob/main/docs/ARCHITECTURE.md)
+
+## Install
+- [Latest release](https://github.com/HosniBelfeki/actilo/releases/latest): installers for Windows, macOS and Linux
+- MCP server: command `actilo`, arguments `mcp --mode dry-run`
+- SDKs: `pip install actilo-sdk`, `npm install @actilo/sdk`
