@@ -25,6 +25,12 @@ One Go binary. Any model. Four modes. Safety rules written in code, not in a pro
 <p align="center"><b>5 MB on Windows · 10 MB on macOS · 4 MB on Linux.</b> One Go binary, no Python or Electron runtime.<br>
 <a href="https://github.com/HosniBelfeki/actilo/releases/latest"><b>Download Actilo</b></a></p>
 
+<p align="center">
+  <a href="https://actilo.github.io"><img src="docs/media/actilo-mcp.webp" width="900" alt="Antigravity uses a browser through Actilo on Windows: it opens the four modes on actilo.github.io, then the GitHub page. Waves of light run around the browser window, the agent has its own cursor, and a badge names the agent and says how to stop it."></a>
+  <br>
+  <sub>Antigravity using Actilo as an MCP server on Windows. You see who is in control, and Esc twice stops it. Waiting time is cut.</sub>
+</p>
+
 <h3 align="center">See Actilo in 28 seconds</h3>
 
 https://github.com/user-attachments/assets/2da315ab-8879-476e-88b8-20f3a1ba329b
@@ -36,15 +42,16 @@ https://github.com/user-attachments/assets/2da315ab-8879-476e-88b8-20f3a1ba329b
 <p align="center">
   <img src="docs/media/actilo-demo.gif" width="860" alt="Actilo in 23 seconds: a real session on Windows where you ask for 18 percent of 2,450 and a 15 percent tip on 89 dollars, and Actilo opens Calculator and answers 441 and 13.35; then the four modes (Drive, Background, Guide, Dry run) and the main features: any model, a local voice, approval before risky steps, Windows, macOS and Linux, an MCP server and SDKs, private by default.">
   <br>
-  <sub>The session (shortened), the four modes and what you get.</sub>
+  <sub>Actilo on its own, with no other agent: the session (shortened), the four modes and what you get.</sub>
 </p>
 
 <details>
-<summary><b>Watch the full session with sound (52 seconds)</b></summary>
+<summary><b>More: the full session with sound, and the pill and the Lens</b></summary>
+<br>
+
+<p align="center">The full session with sound, 52 seconds:</p>
 
 https://github.com/user-attachments/assets/a0566fb4-286e-46f7-91e4-3c19027297ef
-
-</details>
 
 <h3 align="center">The pill and the Lens</h3>
 
@@ -55,6 +62,8 @@ https://github.com/user-attachments/assets/a0566fb4-286e-46f7-91e4-3c19027297ef
   <br>
   <sub>The pill and the Lens at work, drawn from Actilo's own UI styles on a sample app.</sub>
 </p>
+
+</details>
 
 <p align="center">
   <a href="#quick-start">Quick start</a> ·
@@ -264,11 +273,6 @@ print(actilo.run_and_wait("where is the export button?")["message"])
   }
 }
 ```
-
-<p align="center">
-  <img src="docs/media/actilo-mcp.webp" width="860" alt="Antigravity uses a browser through Actilo on Windows: it opens actilo.github.io in a new tab, shows the four modes and goes to the GitHub page. Waves of light run around the browser, and a badge names the agent.">
-  <br><sub>Antigravity using Actilo on Windows. Waiting time is cut.</sub>
-</p>
 
 On Windows you always see who is in control. While an MCP client acts, waves of light run around the window it works in, the agent's own cursor glides to each target, and a badge names the client and the current step. Press Esc twice or move the mouse and it stops, and it has to ask you before it goes on. The agent's screenshots contain none of this.
 
