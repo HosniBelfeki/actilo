@@ -31,12 +31,33 @@ class ActiloUIA {
     [DllImport("user32.dll")]
     static extern int GetSystemMetrics(int nIndex);
 
-    static readonly HashSet<string> InteractiveTypes = new HashSet<string> {
-        "ControlType.Button", "ControlType.Edit", "ControlType.Document",
-        "ControlType.Hyperlink", "ControlType.TabItem", "ControlType.MenuItem",
-        "ControlType.CheckBox", "ControlType.ComboBox", "ControlType.ListItem",
-        "ControlType.RadioButton", "ControlType.Slider", "ControlType.TreeItem"
+    static readonly ControlType[] InteractiveTypes = {
+        ControlType.Button, ControlType.SplitButton, ControlType.Edit, ControlType.Document,
+        ControlType.Hyperlink, ControlType.TabItem, ControlType.MenuItem,
+        ControlType.CheckBox, ControlType.ComboBox, ControlType.ListItem,
+        ControlType.RadioButton, ControlType.Slider, ControlType.TreeItem
     };
+
+    // More than fits on a normal screen, and still quick to read and to check.
+    const int MaxControls = 400;
+
+    static readonly Condition Wanted = new AndCondition(
+        new OrCondition(Array.ConvertAll(InteractiveTypes, t => (Condition)new PropertyCondition(AutomationElement.ControlTypeProperty, t))),
+        new PropertyCondition(AutomationElement.IsOffscreenProperty, false),
+        new PropertyCondition(AutomationElement.IsEnabledProperty, true));
+
+    // Everything is asked for in one call to the app. One call per control and
+    // property would take many times longer.
+    static CacheRequest Ask() {
+        var ask = new CacheRequest();
+        ask.Add(AutomationElement.NameProperty);
+        ask.Add(AutomationElement.ControlTypeProperty);
+        ask.Add(AutomationElement.BoundingRectangleProperty);
+        ask.Add(AutomationElement.IsPasswordProperty);
+        ask.Add(ValuePattern.ValueProperty);
+        ask.AutomationElementMode = AutomationElementMode.None;
+        return ask;
+    }
 
     static string Esc(string s) {
         if (string.IsNullOrEmpty(s)) return "";
@@ -59,49 +80,38 @@ class ActiloUIA {
         return idx >= 0 ? progId.Substring(idx + 1) : progId;
     }
 
-    static void Collect(AutomationElement root, int sw, int sh, bool redactPwd, List<string> outJson, int depth) {
-        if (root == null || outJson.Count >= 24 || depth > 5) return;
-        TreeWalker walker = TreeWalker.ControlViewWalker;
-        AutomationElement child = null;
-        try { child = walker.GetFirstChild(root); } catch { return; }
-
-        while (child != null && outJson.Count < 24) {
-            try {
-                var c = child.Current;
-                if (!c.IsOffscreen && c.IsEnabled) {
-                    string ct = c.ControlType != null ? c.ControlType.ProgrammaticName : "";
-                    Rect r = c.BoundingRectangle;
-                    if (!r.IsEmpty && r.Width >= 6 && r.Height >= 6 && r.Right > 0 && r.Bottom > 0 && r.Left < sw && r.Top < sh) {
-                        bool isPwd = c.IsPassword;
-                        string name = (c.Name ?? "").Trim();
-                        if (InteractiveTypes.Contains(ct) && (name.Length > 0 || ct == "ControlType.Edit" || isPwd)) {
-                            if (name.Length > 80) name = name.Substring(0, 80);
-                            int cx = Math.Max(0, Math.Min(1000, (int)Math.Round(((r.Left + r.Width / 2.0) / sw) * 1000.0)));
-                            int cy = Math.Max(0, Math.Min(1000, (int)Math.Round(((r.Top + r.Height / 2.0) / sh) * 1000.0)));
-                            int nw = Math.Max(1, Math.Min(1000, (int)Math.Round((r.Width / sw) * 1000.0)));
-                            int nh = Math.Max(1, Math.Min(1000, (int)Math.Round((r.Height / sh) * 1000.0)));
-                            string val = "";
-                            if (isPwd) {
-                                val = redactPwd ? "[REDACTED]" : "";
-                            } else if (ct == "ControlType.Edit") {
-                                object vp;
-                                if (child.TryGetCurrentPattern(ValuePattern.Pattern, out vp)) {
-                                    val = (((ValuePattern)vp).Current.Value ?? "");
-                                    if (val.Length > 60) val = val.Substring(0, 60);
-                                }
-                            }
-                            int id = outJson.Count + 1;
-                            outJson.Add(string.Format(
-                                "{{\"id\":{0},\"role\":\"{1}\",\"label\":\"{2}\",\"value\":\"{3}\",\"x\":{4},\"y\":{5},\"width\":{6},\"height\":{7},\"redacted\":{8}}}",
-                                id, Esc(ShortRole(ct)), Esc(name), Esc(val), cx, cy, nw, nh, isPwd ? "true" : "false"
-                            ));
-                        }
-                    }
-                    Collect(child, sw, sh, redactPwd, outJson, depth + 1);
-                }
-            } catch {}
-            try { child = walker.GetNextSibling(child); } catch { break; }
+    // Returns false when there are more controls than it lists.
+    static bool Collect(AutomationElement root, int sw, int sh, bool redactPwd, List<string> outJson) {
+        AutomationElementCollection found;
+        using (Ask().Activate()) found = root.FindAll(TreeScope.Descendants, Wanted);
+        foreach (AutomationElement el in found) {
+            var c = el.Cached;
+            Rect r = c.BoundingRectangle;
+            if (r.IsEmpty || r.Width < 6 || r.Height < 6 || r.Right <= 0 || r.Bottom <= 0 || r.Left >= sw || r.Top >= sh) continue;
+            bool isPwd = c.IsPassword;
+            string name = (c.Name ?? "").Trim();
+            if (name.Length == 0 && c.ControlType != ControlType.Edit && !isPwd) continue;
+            if (outJson.Count >= MaxControls) return false;
+            if (name.Length > 80) name = name.Substring(0, 80);
+            string val = "";
+            if (isPwd) {
+                val = redactPwd ? "[REDACTED]" : "";
+            } else if (c.ControlType == ControlType.Edit) {
+                val = (el.GetCachedPropertyValue(ValuePattern.ValueProperty) as string) ?? "";
+                if (val.Length > 60) val = val.Substring(0, 60);
+            }
+            outJson.Add(string.Format(
+                "{{\"id\":{0},\"role\":\"{1}\",\"label\":\"{2}\",\"value\":\"{3}\",\"x\":{4},\"y\":{5},\"width\":{6},\"height\":{7},\"redacted\":{8}}}",
+                outJson.Count + 1, Esc(ShortRole(c.ControlType.ProgrammaticName)), Esc(name), Esc(val),
+                Grid(r.Left + r.Width / 2.0, sw, 0), Grid(r.Top + r.Height / 2.0, sh, 0), Grid(r.Width, sw, 1), Grid(r.Height, sh, 1),
+                isPwd ? "true" : "false"
+            ));
         }
+        return true;
+    }
+
+    static int Grid(double v, int size, int least) {
+        return Math.Max(least, Math.Min(1000, (int)Math.Round(v / size * 1000.0)));
     }
 
     [DllImport("user32.dll")]
@@ -115,16 +125,16 @@ class ActiloUIA {
         while ((line = Console.ReadLine()) != null) {
             bool redact = line.Trim() != "0";
             var items = new List<string>();
+            string state = "ok";
             try {
                 IntPtr fg = GetForegroundWindow();
                 int sw = Math.Max(1, GetSystemMetrics(0));
                 int sh = Math.Max(1, GetSystemMetrics(1));
-                if (fg != IntPtr.Zero) {
-                    var el = AutomationElement.FromHandle(fg);
-                    Collect(el, sw, sh, redact, items, 0);
-                }
-            } catch {}
-            Console.WriteLine("[" + string.Join(",", items) + "]");
+                if (fg != IntPtr.Zero && !Collect(AutomationElement.FromHandle(fg), sw, sh, redact, items)) state = "partial";
+            } catch {
+                state = "failed"; // the window closed or refused, so what is missing is unknown
+            }
+            Console.WriteLine("{\"state\":\"" + state + "\",\"elements\":[" + string.Join(",", items) + "]}");
             Console.Out.Flush();
         }
     }
@@ -160,8 +170,8 @@ func uiaHelperCommand() (*exec.Cmd, error) {
 }
 
 // Elements lists the controls of the window in front. It returns nothing on a
-// computer that cannot run the helper, and ErrControlsUnread when the window
-// did not answer in time.
+// computer that cannot run the helper, ErrControlsUnread when the window did not
+// answer, and the first controls with ErrControlsPartial when there are too many.
 func (u *uiaBridge) Elements(ctx context.Context, redactPasswords bool) ([]Element, error) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
@@ -180,6 +190,7 @@ func (u *uiaBridge) Elements(ctx context.Context, redactPasswords bool) ([]Eleme
 
 	type res struct {
 		elems []Element
+		state string
 		err   error
 	}
 	ch := make(chan res, 1)
@@ -197,12 +208,15 @@ func (u *uiaBridge) Elements(ctx context.Context, redactPasswords bool) ([]Eleme
 			ch <- res{err: err}
 			return
 		}
-		var elems []Element
-		if err := json.Unmarshal(stdout.Bytes(), &elems); err != nil {
+		var answer struct {
+			State    string    `json:"state"`
+			Elements []Element `json:"elements"`
+		}
+		if err := json.Unmarshal(stdout.Bytes(), &answer); err != nil {
 			ch <- res{err: err}
 			return
 		}
-		ch <- res{elems: elems}
+		ch <- res{elems: answer.Elements, state: answer.State}
 	}()
 
 	timer := time.NewTimer(u.limit)
@@ -212,6 +226,12 @@ func (u *uiaBridge) Elements(ctx context.Context, redactPasswords bool) ([]Eleme
 		if r.err != nil {
 			u.resetLocked()
 			return nil, ErrControlsUnread
+		}
+		switch r.state {
+		case "failed":
+			return r.elems, ErrControlsUnread
+		case "partial":
+			return r.elems, ErrControlsPartial
 		}
 		return r.elems, nil
 	case <-timer.C:
@@ -274,7 +294,7 @@ func ensureUIAHelperBuilt() (string, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
-	exePath := filepath.Join(dir, "actilo-uia-v3.exe")
+	exePath := filepath.Join(dir, "actilo-uia-v4.exe")
 	if st, err := os.Stat(exePath); err == nil && st.Size() > 0 {
 		return exePath, nil
 	}
@@ -284,7 +304,7 @@ func ensureUIAHelperBuilt() (string, error) {
 		return "", fmt.Errorf("csc.exe not found")
 	}
 
-	srcPath := filepath.Join(dir, "actilo-uia-v3.cs")
+	srcPath := filepath.Join(dir, "actilo-uia-v4.cs")
 	if err := os.WriteFile(srcPath, []byte(uiaHelperSource), 0o600); err != nil {
 		return "", err
 	}

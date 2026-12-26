@@ -22,7 +22,7 @@ func TestUIAHelperProcess(t *testing.T) {
 	}
 	for in := bufio.NewScanner(os.Stdin); in.Scan(); wait = 0 {
 		time.Sleep(wait)
-		fmt.Println(`[{"id":1,"role":"Button","label":"Send","x":500,"y":500,"width":100,"height":40}]`)
+		fmt.Println(`{"state":"` + os.Getenv("ACTILO_TEST_UIA_STATE") + `","elements":[{"id":1,"role":"Button","label":"Send","x":500,"y":500,"width":100,"height":40}]}`)
 	}
 	os.Exit(0)
 }
@@ -69,5 +69,15 @@ func TestControlsThatDoNotAnswerAreReported(t *testing.T) {
 	}
 	if u.cmd != nil {
 		t.Error("the helper still runs, so its late answer would be taken for the next one")
+	}
+}
+
+func TestPartialControlsAreReported(t *testing.T) {
+	for state, want := range map[string]error{"ok": nil, "partial": ErrControlsPartial, "failed": ErrControlsUnread} {
+		t.Setenv("ACTILO_TEST_UIA_STATE", state)
+		elems, err := slowBridge(t, 0, 10*time.Second).Elements(context.Background(), true)
+		if !errors.Is(err, want) || len(elems) != 1 {
+			t.Errorf("%s: %d elements, error = %v, want %v", state, len(elems), err, want)
+		}
 	}
 }

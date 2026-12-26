@@ -67,6 +67,10 @@ type Capabilities struct {
 // control under it.
 var ErrControlsUnread = errors.New("the controls of the window in front could not be read in time")
 
+// ErrControlsPartial comes with a list that does not hold every control of the
+// window in front.
+var ErrControlsPartial = errors.New("the window in front has more controls than this list")
+
 // DesktopDriver is the cross-platform interface implemented by X11, Mock, and
 // future native Win32/macOS drivers.
 type DesktopDriver interface {

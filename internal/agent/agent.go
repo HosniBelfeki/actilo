@@ -95,7 +95,7 @@ type Engine struct {
 	hasAgentPos    bool
 	latestFrame    screen.Frame
 	latestElems    []driver.Element
-	controlsUnread bool // the last read of the controls timed out
+	elemsErr       error // of the last read of the controls
 	latestContext  driver.DesktopContext
 	quitHook       func()
 	lensState      companion.State
@@ -676,7 +676,7 @@ func (e *Engine) captureObservation(ctx context.Context) (screen.Frame, []driver
 	e.mu.Lock()
 	e.latestFrame = frame
 	e.latestElems = elems
-	e.controlsUnread = errors.Is(elemsErr, driver.ErrControlsUnread)
+	e.elemsErr = elemsErr
 	e.latestContext = dctx
 	e.mu.Unlock()
 
@@ -700,12 +700,9 @@ func (e *Engine) executeCommand(
 		return false, false, fmt.Errorf("guide-only mode blocks mutating command %s", cmd.Kind)
 	}
 	e.mu.Lock()
-	unread := e.controlsUnread
+	readErr := e.elemsErr
 	e.mu.Unlock()
-	dec := gate.Check(ctx, e.policy, e.currentDecider(), cmd, elems)
-	if unread {
-		dec = gate.CheckUnread(ctx, e.policy, e.currentDecider(), cmd)
-	}
+	dec := gate.CheckRead(ctx, e.policy, e.currentDecider(), cmd, elems, readErr)
 	if cmd.Kind == dsl.CmdMove && cmd.Speed == "" {
 		cmd.Speed = prefSpeed
 	}

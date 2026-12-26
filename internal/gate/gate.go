@@ -5,6 +5,7 @@ package gate
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -58,20 +59,24 @@ func Check(ctx context.Context, policy safety.Policy, decider decide.Decider, cm
 	return Result{Decision: dec}
 }
 
-// CheckUnread is Check for a window whose controls could not be read. Nobody
-// knows what a click by position would land on, so it needs an approval.
-func CheckUnread(ctx context.Context, policy safety.Policy, decider decide.Decider, cmd dsl.Command) Result {
-	res := Check(ctx, policy, decider, cmd, nil)
-	if res.Blocked || res.NeedsConfirm {
+// CheckRead is Check with the error of reading elems. When controls are missing
+// from the list, a click by position on none of the listed ones needs an
+// approval, because nobody knows what is there.
+func CheckRead(ctx context.Context, policy safety.Policy, decider decide.Decider, cmd dsl.Command, elems []driver.Element, readErr error) Result {
+	res := Check(ctx, policy, decider, cmd, elems)
+	missing := errors.Is(readErr, driver.ErrControlsUnread) || errors.Is(readErr, driver.ErrControlsPartial)
+	if !missing || res.Blocked || res.NeedsConfirm {
 		return res
 	}
 	switch cmd.Kind {
 	case dsl.CmdClick, dsl.CmdDoubleClick, dsl.CmdRightClick:
-		return Result{Decision: safety.Decision{
-			NeedsConfirm: true,
-			RuleID:       "controls_unread",
-			Reason:       "The control under this click could not be read",
-		}}
+		if len(clickTargets(cmd, elems)) == 0 {
+			return Result{Decision: safety.Decision{
+				NeedsConfirm: true,
+				RuleID:       "controls_unread",
+				Reason:       "The control under this click could not be read",
+			}}
+		}
 	}
 	return res
 }
