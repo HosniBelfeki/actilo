@@ -170,16 +170,18 @@ func (s *Server) callTool(ctx context.Context, name string, args map[string]any)
 		dctx, _ := s.drv.Context(ctx)
 		elems, elemsErr := s.drv.Elements(ctx, s.cfg.RedactPasswords)
 		s.remember(elems)
-		ctxJSON, _ := json.Marshal(dctx)
-		text := fmt.Sprintf("{\n\"context\": %s,\n\"elements\": %s", ctxJSON, listJSON(elems))
+		meta := map[string]any{"context": dctx, "elements": elems}
 		if elemsErr != nil {
-			note, _ := json.Marshal(elemsErr.Error())
-			text += fmt.Sprintf(",\n\"elements_error\": %s", note)
+			meta["elements_error"] = elemsErr.Error()
 		}
-		text += "\n}"
+		// Not indented, which would cost the agent several times the tokens.
+		text, err := json.Marshal(meta)
+		if err != nil {
+			return nil, err
+		}
 		return map[string]any{
 			"content": []map[string]any{
-				{"type": "text", "text": text},
+				{"type": "text", "text": string(text)},
 				{"type": "image", "data": base64.StdEncoding.EncodeToString(frame.JPEG), "mimeType": "image/jpeg"},
 			},
 		}, nil
