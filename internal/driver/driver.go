@@ -4,6 +4,7 @@ package driver
 
 import (
 	"context"
+	"errors"
 	"image"
 	"time"
 )
@@ -60,6 +61,11 @@ type Capabilities struct {
 	NativeOverlay bool   `json:"native_overlay"`
 	MouseTakeover bool   `json:"mouse_takeover"`
 }
+
+// ErrControlsUnread means the window in front has controls that could not be
+// read in time. A click by position can then not be checked against the
+// control under it.
+var ErrControlsUnread = errors.New("the controls of the window in front could not be read in time")
 
 // DesktopDriver is the cross-platform interface implemented by X11, Mock, and
 // future native Win32/macOS drivers.

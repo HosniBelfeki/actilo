@@ -104,7 +104,13 @@ class ActiloUIA {
         }
     }
 
+    [DllImport("user32.dll")]
+    static extern bool SetProcessDPIAware();
+
     static void Main(string[] args) {
+        // Before anything asks for a size: otherwise the first list mixes real
+        // pixels with a scaled screen size, and every position in it is off.
+        SetProcessDPIAware();
         string line;
         while ((line = Console.ReadLine()) != null) {
             bool redact = line.Trim() != "0";
@@ -131,12 +137,31 @@ type uiaBridge struct {
 	stdin  io.WriteCloser
 	stdout *bufio.Scanner
 	broken bool
+
+	command func() (*exec.Cmd, error) // the helper to start
+	limit   time.Duration             // how long one answer may take
 }
+
+// uiaLimit leaves room for the helper to start on a busy computer, and for a
+// window with many controls. An answer normally takes a few hundredths of a
+// second.
+const uiaLimit = 3 * time.Second
 
 func newUIABridge() *uiaBridge {
-	return &uiaBridge{}
+	return &uiaBridge{command: uiaHelperCommand, limit: uiaLimit}
 }
 
+func uiaHelperCommand() (*exec.Cmd, error) {
+	exePath, err := ensureUIAHelperBuilt()
+	if err != nil {
+		return nil, err
+	}
+	return exec.Command(exePath), nil
+}
+
+// Elements lists the controls of the window in front. It returns nothing on a
+// computer that cannot run the helper, and ErrControlsUnread when the window
+// did not answer in time.
 func (u *uiaBridge) Elements(ctx context.Context, redactPasswords bool) ([]Element, error) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
@@ -158,13 +183,14 @@ func (u *uiaBridge) Elements(ctx context.Context, redactPasswords bool) ([]Eleme
 		err   error
 	}
 	ch := make(chan res, 1)
+	stdin, stdout := u.stdin, u.stdout
 	go func() {
-		if _, err := io.WriteString(u.stdin, req); err != nil {
+		if _, err := io.WriteString(stdin, req); err != nil {
 			ch <- res{err: err}
 			return
 		}
-		if !u.stdout.Scan() {
-			err := u.stdout.Err()
+		if !stdout.Scan() {
+			err := stdout.Err()
 			if err == nil {
 				err = io.EOF
 			}
@@ -172,24 +198,28 @@ func (u *uiaBridge) Elements(ctx context.Context, redactPasswords bool) ([]Eleme
 			return
 		}
 		var elems []Element
-		if err := json.Unmarshal(u.stdout.Bytes(), &elems); err != nil {
+		if err := json.Unmarshal(stdout.Bytes(), &elems); err != nil {
 			ch <- res{err: err}
 			return
 		}
 		ch <- res{elems: elems}
 	}()
 
+	timer := time.NewTimer(u.limit)
+	defer timer.Stop()
 	select {
 	case r := <-ch:
 		if r.err != nil {
 			u.resetLocked()
-			return nil, nil
+			return nil, ErrControlsUnread
 		}
 		return r.elems, nil
-	case <-time.After(250 * time.Millisecond):
+	case <-timer.C:
 		u.resetLocked()
-		return nil, nil
+		return nil, ErrControlsUnread
 	case <-ctx.Done():
+		// The answer still under way must not be taken for the next one.
+		u.resetLocked()
 		return nil, ctx.Err()
 	}
 }
@@ -198,11 +228,10 @@ func (u *uiaBridge) ensureRunning() error {
 	if u.cmd != nil && u.cmd.Process != nil {
 		return nil
 	}
-	exePath, err := ensureUIAHelperBuilt()
+	cmd, err := u.command()
 	if err != nil {
 		return err
 	}
-	cmd := exec.Command(exePath)
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000} // CREATE_NO_WINDOW
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
@@ -245,7 +274,7 @@ func ensureUIAHelperBuilt() (string, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
-	exePath := filepath.Join(dir, "actilo-uia-v2.exe")
+	exePath := filepath.Join(dir, "actilo-uia-v3.exe")
 	if st, err := os.Stat(exePath); err == nil && st.Size() > 0 {
 		return exePath, nil
 	}
@@ -255,7 +284,7 @@ func ensureUIAHelperBuilt() (string, error) {
 		return "", fmt.Errorf("csc.exe not found")
 	}
 
-	srcPath := filepath.Join(dir, "actilo-uia-v2.cs")
+	srcPath := filepath.Join(dir, "actilo-uia-v3.cs")
 	if err := os.WriteFile(srcPath, []byte(uiaHelperSource), 0o600); err != nil {
 		return "", err
 	}

@@ -23,7 +23,7 @@ const (
 	stopPause = 10 * time.Second
 	// stopReach is how long after a call the user can still stop the agent. It
 	// matches the time the presence layer stays on the screen.
-	stopReach = 8 * time.Second
+	stopReach = 12 * time.Second
 
 	maxAgentName = 28
 )
@@ -42,7 +42,9 @@ type session struct {
 	lastCall    time.Time
 	pausedUntil time.Time
 	pausedBy    error
-	blocked     string // why the last step was refused, for the user
+	blocked     string             // why the last step was refused, for the user
+	rest        *driver.Point      // where the agent left the mouse, nil before it acted
+	unwatch     context.CancelFunc // ends the watch of the mouse between two calls
 }
 
 // StopByUser ends the running call and refuses new actions for a moment. It
@@ -81,6 +83,10 @@ func (s *Server) begin(ctx context.Context) (callCtx context.Context, end func()
 	callCtx, cancel := context.WithCancelCause(ctx)
 	s.sess.mu.Lock()
 	s.sess.cancel = cancel
+	if s.sess.unwatch != nil {
+		s.sess.unwatch()
+		s.sess.unwatch = nil
+	}
 	s.sess.mu.Unlock()
 	return callCtx, func() {
 		s.sess.mu.Lock()
@@ -104,13 +110,21 @@ func userStop(ctx context.Context, err error) error {
 
 // runTool runs one tool call as the visible, stoppable work of the agent.
 func (s *Server) runTool(ctx context.Context, name string, args map[string]any) (map[string]any, error) {
-	if name == "desktop_act" || name == "desktop_task" {
+	acts := name == "desktop_act" || name == "desktop_task"
+	if acts {
 		if cause := s.paused(time.Now()); cause != nil {
 			return nil, errors.New(stoppedMessage(cause, nil))
 		}
 	}
+	outer := ctx
 	ctx, end := s.begin(ctx)
-	defer end()
+	defer func() {
+		if acts {
+			s.noteRest(outer)
+		}
+		end()
+		s.watchBetweenCalls(outer)
+	}()
 	if name == "desktop_snapshot" || name == "desktop_elements" {
 		s.show(driver.PresenceView{State: s.presenceState(), Active: true, Caption: "Looking at your screen"})
 	}
@@ -192,6 +206,56 @@ func (s *Server) watchMouse(ctx context.Context) (stop func()) {
 		}
 	}()
 	return func() { close(done) }
+}
+
+// noteRest remembers where the mouse is after the agent acted.
+func (s *Server) noteRest(ctx context.Context) {
+	at, err := s.drv.CursorPosition(ctx)
+	s.sess.mu.Lock()
+	defer s.sess.mu.Unlock()
+	s.sess.rest = nil
+	if err == nil && s.drv.Capabilities().MouseTakeover {
+		s.sess.rest = &at
+	}
+}
+
+// watchBetweenCalls lets the user take over by moving the mouse while the
+// agent decides what to do next, for as long as it is shown as in control.
+func (s *Server) watchBetweenCalls(ctx context.Context) {
+	if s.paused(time.Now()) != nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, stopReach)
+	s.sess.mu.Lock()
+	rest := s.sess.rest
+	if rest == nil {
+		s.sess.mu.Unlock()
+		cancel()
+		return
+	}
+	s.sess.unwatch = cancel
+	s.sess.mu.Unlock()
+	go func() {
+		defer cancel()
+		tick := time.NewTicker(100 * time.Millisecond)
+		defer tick.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-tick.C:
+			}
+			cur, err := s.drv.CursorPosition(ctx)
+			if err != nil || math.Hypot(float64(cur.X-rest.X), float64(cur.Y-rest.Y)) <= float64(s.cfg.MouseTakeoverPx) {
+				continue
+			}
+			// The next call may have begun meanwhile; it moves the mouse itself.
+			if ctx.Err() == nil && s.stop(errStopMouse, time.Now()) {
+				s.showStopped()
+			}
+			return
+		}
+	}()
 }
 
 // movesMouse reports whether a command moves the pointer by itself.

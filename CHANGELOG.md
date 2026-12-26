@@ -5,10 +5,15 @@ All notable changes to Actilo. The project follows [Semantic Versioning](https:/
 ## Unreleased
 
 ### Added
-- On Windows, you see when an MCP client such as Claude Code, Codex or Cursor uses your computer: waves of light around the screen that react to each click, a cursor of its own that glides to each target, an outline on the control it is about to click, and a badge with the client's name, the current step and how to stop it. Typed text is never shown, and none of this appears in the screenshots the agent gets. Turn it off with `ACTILO_PRESENCE=false`.
+- On Windows, you see when an MCP client such as Claude Code, Codex or Cursor uses your computer: waves of light around the window it works in that react to each click, a cursor of its own that glides to each target, an outline on the control it is about to click, and a badge with the client's name, the current step and how to stop it. Typed text is never shown, and none of this appears in the screenshots the agent gets. Turn it off with `ACTILO_PRESENCE=false`.
+
+### Fixed
+- On Windows, the list of controls is no longer empty when the computer is busy. Reading it had 250 ms, including the start of the helper.
+- On Windows, the first list of controls has the right positions when the display is scaled (125% and more). Before, a click by position taken from that list missed its target.
 
 ### Security
-- MCP: you can now stop `desktop_act`. Esc twice (Windows) or moving the mouse ends the call, the agent is told to ask you before it goes on, and new actions are refused for 10 seconds.
+- On Windows, when the controls of a window cannot be read, a click by position needs your approval, and is refused for MCP clients. Before, it went through without the check for names such as Send or Delete.
+- MCP: you can now stop `desktop_act`. Esc twice (Windows) or moving the mouse ends the call, also while the agent decides on the next one, the agent is told to ask you before it goes on, and new actions are refused for 10 seconds.
 
 ## 0.1.2 (24 December 2026)
 

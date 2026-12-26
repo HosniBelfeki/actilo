@@ -1,6 +1,7 @@
 package driver
 
 import (
+	"image"
 	"math"
 	"testing"
 	"time"
@@ -156,7 +157,7 @@ func TestBorderHasNoSeam(t *testing.T) {
 
 func TestFrameSpreadsMovesAndReactsToAClick(t *testing.T) {
 	const sw, sh = 800, 600
-	f := newLiquidFrame(sw, sh, 1)
+	f := newLiquidFrame(sw, sh, 1, 0)
 	now := time.Now()
 	strips := frameStrips(sw, sh, 1)
 	// light sums the opacity of the top strip.
@@ -188,7 +189,7 @@ func TestFrameSpreadsMovesAndReactsToAClick(t *testing.T) {
 }
 
 func BenchmarkFrame(b *testing.B) {
-	f := newLiquidFrame(1920, 1080, 1)
+	f := newLiquidFrame(1920, 1080, 1, 0)
 	var pix [4][]byte
 	for i, s := range frameStrips(1920, 1080, 1) {
 		pix[i] = make([]byte, 4*(s[2]-s[0])*(s[3]-s[1]))
@@ -198,5 +199,34 @@ func BenchmarkFrame(b *testing.B) {
 		for j := range pix {
 			f.paint(j, pix[j])
 		}
+	}
+}
+
+func TestFrameLeavesRoundedCornersFree(t *testing.T) {
+	f := newLiquidFrame(800, 600, 1, 10)
+	f.update(frameLook{state: PresenceWorking, reveal: 1, energy: 1})
+	b := frameStrips(800, 600, 1)[0]
+	pix := make([]byte, 4*(b[2]-b[0])*(b[3]-b[1]))
+	f.paint(0, pix)
+	if pix[3] != 0 || pix[len(pix[:800*4])-1] != 0 {
+		t.Error("the frame sticks out of the rounded corners")
+	}
+	if pix[400*4+3] < 200 {
+		t.Error("the edge between the corners is not drawn")
+	}
+}
+
+func TestBadgeStaysClearOfSmallWindows(t *testing.T) {
+	area := image.Rect(0, 0, 1920, 1040)
+	big, small := image.Rect(40, 60, 1180, 920), image.Rect(60, 60, 460, 640)
+	if at := placeBadge(big, area, 500, 74, 1.25); at.Y+74 > big.Max.Y || at.Y < big.Min.Y {
+		t.Errorf("badge at %v, want it inside the large window", at)
+	}
+	if at := placeBadge(small, area, 500, 74, 1.25); at.Y < small.Max.Y-20 || at.X < 0 {
+		t.Errorf("badge at %v, want it below the small window", at)
+	}
+	// Without room below, it stays on the screen.
+	if at := placeBadge(image.Rect(1700, 500, 1920, 1040), area, 500, 74, 1.25); at.Y+74 > 1040 || at.X+500 > 1920 {
+		t.Errorf("badge at %v leaves the screen", at)
 	}
 }

@@ -58,6 +58,24 @@ func Check(ctx context.Context, policy safety.Policy, decider decide.Decider, cm
 	return Result{Decision: dec}
 }
 
+// CheckUnread is Check for a window whose controls could not be read. Nobody
+// knows what a click by position would land on, so it needs an approval.
+func CheckUnread(ctx context.Context, policy safety.Policy, decider decide.Decider, cmd dsl.Command) Result {
+	res := Check(ctx, policy, decider, cmd, nil)
+	if res.Blocked || res.NeedsConfirm {
+		return res
+	}
+	switch cmd.Kind {
+	case dsl.CmdClick, dsl.CmdDoubleClick, dsl.CmdRightClick:
+		return Result{Decision: safety.Decision{
+			NeedsConfirm: true,
+			RuleID:       "controls_unread",
+			Reason:       "The control under this click could not be read",
+		}}
+	}
+	return res
+}
+
 func lookupIn(elems []driver.Element) safety.ElementLookup {
 	return func(id int) (string, string, bool) {
 		for _, el := range elems {
