@@ -12,7 +12,7 @@
 One Go binary. Any model. Four modes. Safety rules written in code, not in a prompt.</p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-0.1.3-C5F23A?labelColor=0E1014" alt="Version 0.1.3">
+  <img src="https://img.shields.io/badge/version-0.2.0-C5F23A?labelColor=0E1014" alt="Version 0.2.0">
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0E1014" alt="Windows, macOS and Linux">
   <a href="https://github.com/HosniBelfeki/actilo/actions/workflows/ci.yml"><img src="https://github.com/HosniBelfeki/actilo/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="go.mod"><img src="https://img.shields.io/badge/Go-1.26%2B-0E1014?logo=go&logoColor=white" alt="Go 1.26+"></a>
@@ -243,7 +243,7 @@ Actilo is the open, local alternative to the computer-use agents that the big AI
 
 ### Benchmarks
 
-Actilo has no published task-success score yet. The plan for 0.2.0 is to run a public computer-use benchmark (such as OSWorld) with several models and publish the full method, the traces and the results here, including failures. Until then, treat any comparison of how well these agents complete tasks as unmeasured.
+Actilo has no published task-success score yet. We planned a benchmark for 0.2.0 and moved it: preparing it showed that Actilo missed most controls of complex windows, so 0.2.0 fixes that first. The plan is still to run a public computer-use benchmark (such as OSWorld) with several models and publish the full method, the traces and the results here, including failures. Until then, treat any comparison of how well these agents complete tasks as unmeasured.
 
 ## Build on Actilo
 
@@ -361,7 +361,8 @@ brand             Logo, icons and brand guide
 
 ## Roadmap
 
-- **0.2.0:** a public computer-use benchmark (such as OSWorld) with several models, with the method, traces and results published here.
+- Zoom into a part of the screen, more than one monitor, and window switching.
+- A public computer-use benchmark (such as OSWorld) with several models, with the method, traces and results published here.
 - A native macOS pill and global hotkeys on macOS.
 - Wayland support on Linux.
 

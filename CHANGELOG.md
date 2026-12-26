@@ -2,7 +2,7 @@
 
 All notable changes to Actilo. The project follows [Semantic Versioning](https://semver.org/): until 1.0.0, minor versions may change the protocol and the settings.
 
-## Unreleased
+## 0.2.0 (26 December 2026)
 
 ### Added
 - On Windows, you see when an MCP client such as Claude Code, Codex or Cursor uses your computer: waves of light around the window it works in that react to each click, a cursor of its own that glides to each target, an outline on the control it is about to click, and a badge with the client's name, the current step and how to stop it. Typed text is never shown, and none of this appears in the screenshots the agent gets. Turn it off with `ACTILO_PRESENCE=false`.
@@ -12,8 +12,11 @@ All notable changes to Actilo. The project follows [Semantic Versioning](https:/
 - MCP: `click_element` finds the control the agent chose, also when the window changed since the list, and refuses when it is gone. Before, the number could point at another control.
 - On Windows, the list of controls is no longer empty when the computer is busy. Reading it had 250 ms, including the start of the helper.
 - On Windows, the first list of controls has the right positions when the display is scaled (125% and more). Before, a click by position taken from that list missed its target.
+- A run goes on when the model service is busy. Actilo tries up to three times, and Stop still works while it waits. Before, one busy answer ended the run.
+- MCP: Actilo tells clients its real version. Before, it always said 1.0.0.
 
 ### Security
+- The Gemini key is sent in a header and no longer in the address, where a connection error could show it. Gemini Live needs it in the address, so errors there no longer show it.
 - On Windows, a click by position on a Send, Pay or Delete button deep inside a page now needs your approval, and is refused for MCP clients. Before, Actilo did not see such a button and clicked without asking.
 - On Windows, when the controls of a window cannot be read, or not all of them, a click by position on an unknown spot needs your approval, and is refused for MCP clients. Before, it went through without the check for names such as Send or Delete.
 - MCP: you can now stop `desktop_act`. Esc twice (Windows) or moving the mouse ends the call, also while the agent decides on the next one, the agent is told to ask you before it goes on, and new actions are refused for 10 seconds.

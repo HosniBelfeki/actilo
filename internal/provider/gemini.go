@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -85,23 +86,19 @@ func (g *GeminiBrain) StreamTurn(ctx context.Context, in TurnInput) (<-chan Stre
 		return nil, err
 	}
 
-	endpoint := fmt.Sprintf("%s/v1beta/models/%s:streamGenerateContent?alt=sse&key=%s",
-		g.baseURL, url.PathEscape(g.model), url.QueryEscape(g.apiKey))
+	endpoint := fmt.Sprintf("%s/v1beta/models/%s:streamGenerateContent?alt=sse", g.baseURL, url.PathEscape(g.model))
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("Content-Type", "application/json")
+	// In a header and not in the address, which ends up in logs.
+	req.Header.Set("x-goog-api-key", g.apiKey)
 
-	resp, err := g.client.Do(req)
+	resp, err := send(g.client, "gemini", req)
 	if err != nil {
-		return nil, fmt.Errorf("gemini request: %w", err)
-	}
-	if resp.StatusCode >= 300 {
-		errBody, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-		_ = resp.Body.Close()
-		return nil, fmt.Errorf("gemini HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(errBody)))
+		return nil, err
 	}
 
 	ch := make(chan StreamChunk, 16)
@@ -211,6 +208,11 @@ func (gl *GeminiLiveBrain) ensureConnected(ctx context.Context) (*websocket.Conn
 	}
 	conn, _, err := websocket.DefaultDialer.DialContext(ctx, gl.wsURL, nil)
 	if err != nil {
+		// The address of the live service holds the key, so an error that quotes
+		// it must not get through.
+		if key := url.QueryEscape(gl.apiKey); key != "" && strings.Contains(err.Error(), key) {
+			err = errors.New(strings.ReplaceAll(err.Error(), key, "[key]"))
+		}
 		return nil, fmt.Errorf("gemini-live dial: %w", err)
 	}
 	setup := map[string]any{

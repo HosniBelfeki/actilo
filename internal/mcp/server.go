@@ -31,6 +31,9 @@ const maxWaitMs = 60_000
 
 // Server serves MCP JSON-RPC 2.0 requests over line-delimited stdio.
 type Server struct {
+	// Version is the version of Actilo that clients are told.
+	Version string
+
 	cfg       config.Config
 	drv       driver.DesktopDriver
 	engine    *agent.Engine
@@ -125,7 +128,7 @@ func (s *Server) handle(ctx context.Context, req rpcRequest) rpcResponse {
 			},
 			"serverInfo": map[string]any{
 				"name":    "actilo-mcp",
-				"version": "1.0.0",
+				"version": strings.TrimPrefix(s.Version, "v"),
 			},
 		}
 	case "ping":

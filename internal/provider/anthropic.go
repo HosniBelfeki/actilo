@@ -6,7 +6,6 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
-	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -85,14 +84,9 @@ func (a *AnthropicBrain) StreamTurn(ctx context.Context, in TurnInput) (<-chan S
 	req.Header.Set("x-api-key", a.apiKey)
 	req.Header.Set("anthropic-version", "2023-06-01")
 
-	resp, err := a.client.Do(req)
+	resp, err := send(a.client, "anthropic", req)
 	if err != nil {
-		return nil, fmt.Errorf("anthropic request: %w", err)
-	}
-	if resp.StatusCode >= 300 {
-		errBody, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-		_ = resp.Body.Close()
-		return nil, fmt.Errorf("anthropic HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(errBody)))
+		return nil, err
 	}
 
 	ch := make(chan StreamChunk, 16)

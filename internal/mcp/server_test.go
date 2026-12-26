@@ -21,6 +21,7 @@ func TestMCPInitializeListAndTools(t *testing.T) {
 	brain := provider.NewMockBrain()
 	eng := agent.NewEngine(cfg, drv, brain)
 	srv := NewServer(cfg, drv, eng)
+	srv.Version = "v9.8.7"
 
 	requests := strings.Join([]string{
 		`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}`,
@@ -39,6 +40,9 @@ func TestMCPInitializeListAndTools(t *testing.T) {
 		t.Fatalf("expected 4 responses, got %d: %s", len(lines), out.String())
 	}
 
+	if !strings.Contains(lines[0], `"version":"9.8.7"`) {
+		t.Errorf("initialize does not give the version of Actilo: %s", lines[0])
+	}
 	if drv.StateSnapshot()["chart_type"] != "bar" {
 		t.Fatalf("expected desktop_act to switch chart_type=bar")
 	}
