@@ -12,7 +12,7 @@
 One Go binary. Any model. Four modes. Safety rules written in code, not in a prompt.</p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-0.1.2-C5F23A?labelColor=0E1014" alt="Version 0.1.2">
+  <img src="https://img.shields.io/badge/version-0.1.3-C5F23A?labelColor=0E1014" alt="Version 0.1.3">
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0E1014" alt="Windows, macOS and Linux">
   <a href="https://github.com/HosniBelfeki/actilo/actions/workflows/ci.yml"><img src="https://github.com/HosniBelfeki/actilo/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="go.mod"><img src="https://img.shields.io/badge/Go-1.26%2B-0E1014?logo=go&logoColor=white" alt="Go 1.26+"></a>
