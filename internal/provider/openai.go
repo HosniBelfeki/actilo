@@ -6,7 +6,6 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
-	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -126,14 +125,9 @@ func (o *OpenAIBrain) StreamTurn(ctx context.Context, in TurnInput) (<-chan Stre
 		req.Header.Set("X-Title", "Actilo")
 	}
 
-	resp, err := o.client.Do(req)
+	resp, err := send(o.client, "openai", req)
 	if err != nil {
-		return nil, fmt.Errorf("openai request: %w", err)
-	}
-	if resp.StatusCode >= 300 {
-		errBody, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-		_ = resp.Body.Close()
-		return nil, fmt.Errorf("openai HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(errBody)))
+		return nil, err
 	}
 
 	ch := make(chan StreamChunk, 16)

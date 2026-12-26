@@ -40,7 +40,7 @@ import (
 )
 
 // version is set at build time with -ldflags "-X main.version=...".
-var version = "0.1.3"
+var version = "0.2.0"
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -523,6 +523,7 @@ func cmdMCP(ctx context.Context, args []string) error {
 		p.StartPresence(ctx, cfg.MouseTakeoverPx)
 	}
 	srv := mcp.NewServer(cfg, drv, engine)
+	srv.Version = version
 	if esc, ok := drv.(interface {
 		WatchDoubleEsc(context.Context, func())
 	}); ok {
