@@ -26,16 +26,18 @@ One Go binary. Any model. Four modes. Safety rules written in code, not in a pro
 <a href="https://github.com/HosniBelfeki/actilo/releases/latest"><b>Download Actilo</b></a></p>
 
 <p align="center">
+  <a href="https://actilo.github.io/#story"><img src="docs/media/actilo-story.webp" width="900" alt="An illustrated 28-second story. At 5:58 PM the boss asks for the expense report before 6. You ask Actilo by voice. It copies three receipts into the sheet, adds the total, writes the email, asks for your approval, and sends it at 5:59."></a>
+  <br>
+  <sub>Three receipts, one expense report, one approval before it sends. An illustrated example with sample data.</sub>
+</p>
+
+<h3 align="center">See the agent work, and stop it any time</h3>
+
+<p align="center">
   <a href="https://actilo.github.io"><img src="docs/media/actilo-mcp.webp" width="900" alt="Antigravity uses a browser through Actilo on Windows: it opens the four modes on actilo.github.io, then the GitHub page. Waves of light run around the browser window, the agent has its own cursor, and a badge names the agent and says how to stop it."></a>
   <br>
   <sub>Antigravity using Actilo as an MCP server on Windows. You see who is in control, and Esc twice stops it. Waiting time is cut.</sub>
 </p>
-
-<h3 align="center">See Actilo in 28 seconds</h3>
-
-https://github.com/user-attachments/assets/2da315ab-8879-476e-88b8-20f3a1ba329b
-
-<p align="center"><sub>Three receipts, one expense report, one approval before it sends. An illustrated example with sample data.</sub></p>
 
 <h3 align="center">A real session on Windows</h3>
 
@@ -46,8 +48,12 @@ https://github.com/user-attachments/assets/2da315ab-8879-476e-88b8-20f3a1ba329b
 </p>
 
 <details>
-<summary><b>More: the full session with sound, and the pill and the Lens</b></summary>
+<summary><b>More: both videos with sound, and the pill and the Lens</b></summary>
 <br>
+
+<p align="center">The story with sound, 28 seconds:</p>
+
+https://github.com/user-attachments/assets/2da315ab-8879-476e-88b8-20f3a1ba329b
 
 <p align="center">The full session with sound, 52 seconds:</p>
 
