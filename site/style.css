@@ -60,7 +60,22 @@ code, pre { font-family: "Cascadia Mono", "Cascadia Code", ui-monospace, Menlo, 
 .nav nav a { padding: 9px 13px; border-radius: 999px; font-size: 15px; font-weight: 500; text-decoration: none; white-space: nowrap; }
 .nav nav .strong, .pill-strong { background: var(--lime); color: var(--ink); font-weight: 600; }
 .nav nav .strong:hover, .pill-strong:hover { background: #d7ff57; color: var(--ink); }
-@media (max-width: 860px) { .nav nav a:not(.keep):not(.pill-link) { display: none; } }
+.sections { display: contents; }
+.burger { display: none; width: 42px; height: 42px; margin-left: 2px; padding: 0; border: 0; border-radius: 50%; background: rgba(245, 244, 239, 0.08); }
+.burger:hover { background: rgba(245, 244, 239, 0.16); }
+.burger i { display: block; width: 17px; height: 2px; margin: 5px auto; border-radius: 2px; background: currentColor; transition: transform 0.25s var(--ease); }
+.burger[aria-expanded="true"] i:first-child { transform: translateY(3.5px) rotate(45deg); }
+.burger[aria-expanded="true"] i:last-child { transform: translateY(-3.5px) rotate(-45deg); }
+@media (max-width: 980px) {
+  .nav nav > a:not(.keep):not(.pill-link) { display: none; }
+  .burger { display: block; }
+  .sections { position: absolute; top: calc(100% + 8px); right: 0; left: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 10px; border-radius: 24px; background: rgba(14, 16, 20, 0.98); box-shadow: inset 0 0 0 1px var(--line), 0 24px 60px rgba(0, 0, 0, 0.5); visibility: hidden; opacity: 0; transform: translateY(-8px); transition: opacity 0.2s, transform 0.25s var(--ease), visibility 0.2s; }
+  .sections.open { visibility: visible; opacity: 1; transform: none; }
+  .nav .sections a { padding: 13px 16px; font-size: 16px; }
+  .nav .sections a:hover { background: rgba(245, 244, 239, 0.08); }
+}
+@media (max-width: 360px) { .nav nav > .keep:not(.strong) { display: none; } }
+@media (prefers-reduced-motion: reduce) { .sections, .burger i { transition: none; } }
 
 main { overflow-x: clip; }
 section { padding: clamp(72px, 10vw, 140px) var(--gutter); }
@@ -209,6 +224,22 @@ dd { margin: 0; color: #d5d9cf; }
 [data-mode="dry"] .mode-pic img { opacity: 0.45; }
 [data-mode="dry"] .cap::after { content: "Would click Export"; }
 
+/* the MCP demo and the questions */
+.loop { margin: 36px 0 0; }
+.loop video { aspect-ratio: 1440 / 732; height: auto; }
+#loop-toggle { position: absolute; right: 14px; bottom: 14px; min-height: 40px; padding: 0 16px; border: 0; border-radius: 999px; background: rgba(14, 16, 20, 0.82); box-shadow: inset 0 0 0 1px var(--line); font-size: 14px; font-weight: 600; }
+#loop-toggle:hover { box-shadow: inset 0 0 0 2px var(--lime); }
+.agents .fine { margin-top: 14px; }
+.points { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 34px clamp(24px, 4vw, 56px); margin-top: 34px; padding: 0; list-style: none; }
+.points li { color: #d5d9cf; }
+.points b { display: block; margin-bottom: 6px; color: var(--paper); font: 600 20px/1.25 var(--display); }
+.faq details { border-top: 1px solid var(--line); }
+.faq details:first-of-type { margin-top: 36px; }
+.faq details:last-of-type { border-bottom: 1px solid var(--line); }
+.faq summary { padding: 20px 4px; font: 600 20px/1.35 var(--display); cursor: pointer; }
+.faq summary:hover { color: var(--lime); }
+.faq details p { max-width: 70ch; margin: 0; padding: 0 4px 24px; color: #d5d9cf; }
+
 /* figures on full lime */
 .lime { padding-block: clamp(44px, 6vw, 84px); color: var(--ink); background: linear-gradient(115deg, #d9ff5c, #c5f23a 45%, #9bcb2a); }
 .figures { display: grid; grid-template-columns: 1.5fr 1.1fr 0.9fr 0.8fr; gap: 24px; }
@@ -264,10 +295,11 @@ pre { margin: 0; padding: 16px 20px 20px 24px; overflow-x: auto; scrollbar-width
 
 @media (max-width: 900px) {
   .how, .voice, .mode-view { grid-template-columns: minmax(0, 1fr); }
-  .codes, .codes.two, .systems { grid-template-columns: minmax(0, 1fr); }
+  .codes, .codes.two, .systems, .points { grid-template-columns: minmax(0, 1fr); }
   .safety ul, .figures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 620px) {
+  #loop-toggle { right: 8px; bottom: 8px; min-height: 34px; padding: 0 12px; font-size: 13px; }
   .nav nav a { padding: 9px 11px; }
   .desk { height: 440px; }
   .report { left: 4%; width: 78%; }

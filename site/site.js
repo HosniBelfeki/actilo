@@ -4,6 +4,23 @@
 const $ = (id) => document.getElementById(id);
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 
+/* ------------------------------------------------ the menu on small screens */
+
+const burger = document.querySelector(".burger");
+const sections = $("sections");
+if (burger && sections) {
+  const show = (open) => {
+    burger.setAttribute("aria-expanded", String(open));
+    sections.classList.toggle("open", open);
+  };
+  burger.addEventListener("click", () => show(burger.getAttribute("aria-expanded") !== "true"));
+  sections.addEventListener("click", (e) => { if (e.target.closest("a")) show(false); });
+  document.addEventListener("click", (e) => { if (!e.target.closest(".nav")) show(false); });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && burger.getAttribute("aria-expanded") === "true") { show(false); burger.focus(); }
+  });
+}
+
 /* ------------------------------------------------------------ the light
 
    A tiny WebGL picture (256x160) stretched over the window. It starts as the
@@ -213,6 +230,24 @@ if ($("film")) {
   button.hidden = false;
   button.addEventListener("click", () => { film.play().catch(() => { film.controls = true; }); });
   film.addEventListener("play", () => { film.controls = true; button.hidden = true; $("sample")?.pause(); });
+}
+
+/* ------------------------------------------------------------ the MCP demo
+
+   Plays by itself while it is on the screen, unless the visitor paused it or
+   asked their system for less motion. */
+
+if ($("loop")) {
+  const loop = $("loop"), toggle = $("loop-toggle");
+  let wanted = !calm.matches, visible = false;
+  const apply = () => {
+    if (wanted && visible) loop.play().catch(() => { wanted = false; apply(); });
+    else loop.pause();
+    toggle.textContent = wanted ? "Pause" : "Play";
+  };
+  toggle.hidden = false;
+  toggle.addEventListener("click", () => { wanted = !wanted; apply(); });
+  new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; apply(); }, { threshold: 0.3 }).observe(loop);
 }
 
 /* ------------------------------------------------------------ voice sample */
