@@ -12,7 +12,7 @@
 One Go binary. Any model. Four modes. Safety rules written in code, not in a prompt.</p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-0.2.0-C5F23A?labelColor=0E1014" alt="Version 0.2.0">
+  <img src="https://img.shields.io/badge/version-0.3.0-C5F23A?labelColor=0E1014" alt="Version 0.3.0">
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0E1014" alt="Windows, macOS and Linux">
   <a href="https://github.com/HosniBelfeki/actilo/actions/workflows/ci.yml"><img src="https://github.com/HosniBelfeki/actilo/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="go.mod"><img src="https://img.shields.io/badge/Go-1.26%2B-0E1014?logo=go&logoColor=white" alt="Go 1.26+"></a>
@@ -22,7 +22,7 @@ One Go binary. Any model. Four modes. Safety rules written in code, not in a pro
   <a href="sdk/python"><img src="https://img.shields.io/badge/SDK-Python-3776AB?logo=python&logoColor=white" alt="Python SDK"></a>
 </p>
 
-<p align="center"><b>5 MB on Windows · 10 MB on macOS · 4 MB on Linux.</b> One Go binary, no Python or Electron runtime.<br>
+<p align="center"><b>5 MB on Windows · 11 MB on macOS · 4 MB on Linux.</b> One Go binary, no Python or Electron runtime.<br>
 <a href="https://github.com/HosniBelfeki/actilo/releases/latest"><b>Download Actilo</b></a></p>
 
 <p align="center">
@@ -89,10 +89,11 @@ https://github.com/user-attachments/assets/a0566fb4-286e-46f7-91e4-3c19027297ef
 
 Actilo sees your screen, understands what you ask, and acts: it clicks, types and scrolls while you watch. The model writes one short command per line, and each line runs as soon as it arrives, so the first action starts while the model is still writing. Speak or type a new note at any time to steer. Move the mouse or press Esc twice and it stops.
 
-- **Tiny and self-contained.** A 5 MB Windows installer, a 10 MB macOS app and a 4 MB Linux package. One Go binary, with no Python, Node or Electron runtime on the machine that runs it.
+- **Tiny and self-contained.** A 5 MB Windows installer, an 11 MB macOS app and a 4 MB Linux package. One Go binary, with no Python, Node or Electron runtime on the machine that runs it.
 - **Windows, macOS and Linux.** Native drivers for Windows (UI Automation) and macOS, X11 on Linux, and a Docker sandbox to try it safely.
 - **Talk to it.** Spoken replies with an on-device voice that runs on your CPU, and any speech-to-text server for the microphone.
-- **Any model.** OpenAI, Anthropic, Google Gemini and Gemini Live, OpenRouter, Vercel AI Gateway, Ollama on your own machine, or the offline demo model.
+- **Live conversation.** Talk with Actilo and interrupt it while it works. See [Voice](#voice).
+- **Any model.** OpenAI, Anthropic, Google Gemini, OpenRouter, Vercel AI Gateway, Ollama on your own machine, or the offline demo model.
 - **Four modes.** Drive, Background, Guide and Dry run. See [Four modes](#four-modes).
 - **Safety in code, not in the prompt.** Approval for risky steps, an egress allowlist, secret redaction, and a HUD that refuses cross-site requests.
 - **Instant shortcuts.** "Scroll down", "new tab", "go to example.com" run locally, with no model call.
@@ -106,7 +107,7 @@ Actilo sees your screen, understands what you ask, and acts: it clicks, types an
 | System | File | Size |
 | --- | --- | --- |
 | Windows 10 and 11 | `Actilo-Setup-<version>-x64.exe` (or `-arm64.exe`) | 5 MB |
-| macOS 13 or later, Apple silicon and Intel | `Actilo-<version>-macOS-universal.dmg` | 10 MB |
+| macOS 13 or later, Apple silicon and Intel | `Actilo-<version>-macOS-universal.dmg` | 11 MB |
 | Ubuntu, Debian | `actilo_<version>_amd64.deb` (or `arm64`) | 4 MB |
 | Fedora, RHEL, openSUSE | `actilo_<version>_amd64.rpm` (or `arm64`) | 4 MB |
 
@@ -237,10 +238,10 @@ Actilo is the open, local alternative to the computer-use agents that the big AI
 | What it is | Voice and screen agent for your desktop | Agent inside the ChatGPT desktop app | Agent inside the Perplexity app | Tool in the Claude API: your app runs the actions | Tool in the Gemini API: your app runs the actions | Voice and screen agent |
 | Platforms | Windows 10 and 11; macOS 13 or later (preview); Linux (X11) and a Docker sandbox | macOS 26 or later; Windows 10 (2004) or later | macOS 15 or later; Windows 10 and 11 | Any environment you build | Any environment you build | macOS 14 or later; Windows and Linux in preview |
 | Models | OpenAI, Anthropic, Gemini, OpenRouter, Vercel AI Gateway, Ollama (local) | OpenAI | Perplexity's choice; local models on Apple silicon | Claude | Gemini | OpenAI, Anthropic, Gemini, OpenRouter, DeepSeek, local |
-| Download size | 5.3 MB Windows, 10.4 MB macOS, 3.9 MB Linux | Part of the ChatGPT app | Part of the Perplexity app | API, nothing to install | API, nothing to install | 30.9 MB Windows, 146.7 MB macOS, 77.6 MB Linux (includes on-device speech models) |
+| Download size | 5.3 MB Windows, 11.1 MB macOS, 3.9 MB Linux | Part of the ChatGPT app | Part of the Perplexity app | API, nothing to install | API, nothing to install | 30.9 MB Windows, 146.7 MB macOS, 77.6 MB Linux (includes on-device speech models) |
 | Source code | Open, MIT | Closed | Closed | Closed (API) | Closed (API) | Open, MIT |
 | Access | Free; your key or a local model | ChatGPT Pro or Business Premium | Perplexity account | API key | API key | Free; your key or a local model |
-| Voice out | Phonon, on your CPU | Not stated | Not stated | Not stated | Not stated | Not stated |
+| Voice out | Phonon, on your CPU; Gemini Live 1 in a live conversation | Not stated | Not stated | Not stated | Not stated | Not stated |
 | Sandbox to try it safely | Yes (Docker virtual desktop) | Not stated | Not stated | You build it | You build it | Not stated |
 | Safety rules | In code, readable, tested | Not stated | Not stated | Your app decides | Prompt-injection detection option | Confirmation before risky steps |
 
