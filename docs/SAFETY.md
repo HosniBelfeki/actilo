@@ -20,6 +20,7 @@ Actilo sends real input to a real desktop. Its checks run in code, in this order
 | Opening an installer or script (`.exe`, `.msi`, `.ps1`, `.sh`, `.dmg`, ...) | Approval |
 | Opening a shell or system tool, alone or with arguments, or any program with options | Approval |
 | Dangerous chords (Shift+Delete, Alt+F4, Ctrl+Alt+Del, Cmd+Q) | Approval |
+| Typed text that starts a shell or system tool, as in the Run box (`powershell -c ...`, `cmd`) | Approval |
 | Typed text with a destructive shell command (`rm -rf`, `curl \| sh`, encoded PowerShell, ...) | Approval |
 | Typed text that looks like a secret (API key, token, JWT, private key, card number) | Approval |
 | Clicking a control labelled Send, Pay, Delete, Submit, Publish, Authorize, ... | Approval |
