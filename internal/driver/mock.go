@@ -242,7 +242,9 @@ func (m *MockDriver) Drag(_ context.Context, x1, y1, x2, y2 int, button string) 
 func (m *MockDriver) Scroll(_ context.Context, px, py int, direction string, count int) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.cursor = Point{X: px, Y: py}
+	if px > 0 || py > 0 {
+		m.cursor = Point{X: px, Y: py}
+	}
 	m.history = append(m.history, fmt.Sprintf("scroll(%d,%d,%s,x%d)", px, py, direction, count))
 	return nil
 }

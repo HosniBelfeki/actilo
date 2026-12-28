@@ -826,7 +826,18 @@ func (e *Engine) executeCommand(
 		if cmd.X > 0 || cmd.Y > 0 {
 			px, py = screen.MapNormalized(cmd.X, cmd.Y, w, h)
 		}
+		if px > 0 || py > 0 {
+			e.setAgentMoving(true, px, py)
+		}
 		err = e.driver.Scroll(ctx, px, py, cmd.Direction, cmd.Count)
+		if px > 0 || py > 0 {
+			// Drivers move the pointer to the target first. Keep where it
+			// really is, or the takeover check takes the move for the user's.
+			if cur, perr := e.driver.CursorPosition(ctx); perr == nil {
+				px, py = cur.X, cur.Y
+			}
+			e.setAgentMoving(false, px, py)
+		}
 
 	case dsl.CmdType:
 		mutating = true
