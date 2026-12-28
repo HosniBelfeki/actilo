@@ -27,6 +27,7 @@ import (
 	"github.com/HosniBelfeki/actilo/internal/driver"
 	"github.com/HosniBelfeki/actilo/internal/egress"
 	"github.com/HosniBelfeki/actilo/internal/hud"
+	"github.com/HosniBelfeki/actilo/internal/live"
 	"github.com/HosniBelfeki/actilo/internal/mcp"
 	"github.com/HosniBelfeki/actilo/internal/modes"
 	"github.com/HosniBelfeki/actilo/internal/phonon"
@@ -611,6 +612,12 @@ func cmdPrivacy(args []string) error {
 		fmt.Println("    - the active window title and accessibility labels (marked as untrusted)")
 		fmt.Println("    - your voice, only when you use voice input")
 		fmt.Println("    Password fields are redacted before anything is sent.")
+	}
+	if set := live.FromConfig(cfg); set.Key != "" && set.Model != "" {
+		fmt.Printf("  To ai-gateway.vercel.sh (live conversation, model %s), only while you hold one:\n", set.Model)
+		fmt.Println("    - everything your microphone hears")
+		fmt.Println("    - a picture of the screen when you speak, at most every 3 seconds")
+		fmt.Println("    Turn it off for good with ACTILO_LIVE_MODEL=off.")
 	}
 	if cfg.DeciderModel != "" && cfg.DeciderBaseURL != "" {
 		fmt.Printf("  To %s (decision lane, model %s): short descriptions of risky steps.\n", cfg.DeciderBaseURL, cfg.DeciderModel)

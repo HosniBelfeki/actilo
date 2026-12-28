@@ -18,6 +18,7 @@ export interface LocalVoice {
 export interface SpeechStatus {
   tts: { configured: boolean; ready: boolean; reason?: string; voice?: string };
   stt: { configured: boolean };
+  live?: { available: boolean; reason?: string; model?: string };
   local?: LocalVoice;
 }
 
@@ -31,6 +32,8 @@ export class Speaker {
   private last = "";
   private lastAt = 0;
   status: SpeechStatus | undefined;
+  /** Set during a live conversation, whose voice says the news itself. */
+  muted = false;
   /** Called with true while audio plays. */
   onSpeaking: (on: boolean) => void = () => undefined;
 
@@ -80,7 +83,7 @@ export class Speaker {
    */
   async say(text: string): Promise<void> {
     const clean = text.trim();
-    if (!clean || !this.enabled) return;
+    if (!clean || !this.enabled || this.muted) return;
     if (clean === this.last && Date.now() - this.lastAt < 4000) return;
     this.last = clean;
     this.lastAt = Date.now();

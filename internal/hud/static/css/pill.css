@@ -246,6 +246,9 @@ body.standalone .glass-pill {
 }
 #mic.is-on { background: radial-gradient(circle at 35% 30%, rgba(34, 211, 238, 0.55), rgba(8, 145, 178, 0.35) 75%); box-shadow: inset 1px 1px 0 -0.25px rgba(255, 255, 255, 0.8), 0 0 16px rgba(34, 211, 238, 0.45); }
 #mic.is-on .mic-level { opacity: 0.9; }
+/* live conversation: lime, like the pointer, because both sides can talk */
+#mic.is-live { background: radial-gradient(circle at 35% 30%, rgba(163, 230, 53, 0.6), rgba(77, 124, 15, 0.4) 75%); box-shadow: inset 1px 1px 0 -0.25px rgba(255, 255, 255, 0.8), 0 0 16px rgba(163, 230, 53, 0.45); }
+#mic.is-live .mic-level { border-color: #a3e635; }
 #mic.is-speaking { box-shadow: inset 1px 1px 0 -0.25px rgba(255, 255, 255, 0.8), 0 0 22px rgba(34, 211, 238, 0.75); }
 
 /* stop is the action button while a task runs */

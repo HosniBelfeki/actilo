@@ -77,6 +77,7 @@ func (s *Server) handleSpeechStatus(w http.ResponseWriter, r *http.Request) {
 			"voice":      voice,
 		},
 		"local": local,
+		"live":  s.liveStatus(),
 		"stt": map[string]any{
 			"configured": s.speech.STTConfigured(),
 		},
