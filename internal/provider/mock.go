@@ -65,11 +65,19 @@ func (m *MockBrain) planLines(in TurnInput) []string {
 
 	if len(m.scripted) > 0 {
 		if m.turnIdx >= len(m.scripted) {
+			if in.DoneClaim != "" {
+				return []string{"done " + in.DoneClaim}
+			}
 			return []string{"done Script complete"}
 		}
 		out := m.scripted[m.turnIdx]
 		m.turnIdx++
 		return out
+	}
+
+	// The demo cannot see the screen, so it stands by its result.
+	if in.DoneClaim != "" && in.SteeringNote == "" {
+		return []string{"done " + in.DoneClaim}
 	}
 
 	goal := strings.ToLower(in.Goal)

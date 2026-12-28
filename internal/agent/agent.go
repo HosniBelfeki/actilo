@@ -411,13 +411,40 @@ func (e *Engine) runWithAudio(ctx context.Context, goal string, initialAudio []b
 	pendingAudio := initialAudio
 	actionsRun := 0
 	lastTurn, repeats := "", 0
+	summary := ""
+	turn := 0
+	var check doneCheck
+
+	finish := func(s string, confirmed bool) (RunResult, error) {
+		if modes.Mode(e.modeString()).Simulates() {
+			s = dryRunSummary(s)
+		} else if !confirmed {
+			s = unconfirmedSummary(s)
+		}
+		e.setState(StateCompleted, s)
+		rec.Record(trace.Event{Turn: turn, Type: "run_done", Detail: s})
+		e.emit(Event{Type: "done", State: StateCompleted, Turn: turn, Message: s})
+		return RunResult{
+			RunID:      runID,
+			State:      StateCompleted,
+			Summary:    s,
+			Turns:      turn,
+			ActionsRun: actionsRun,
+			Duration:   time.Since(started),
+			Events:     rec.Events(),
+		}, nil
+	}
 	fail := func(turn int, msg string, err error) (RunResult, error) {
+		// The work was reported done and only the check of it failed: keep the
+		// result and say that it was not confirmed.
+		if check.pending() && runCtx.Err() == nil {
+			rec.Record(trace.Event{Turn: turn, Type: "done_unconfirmed", Detail: msg})
+			return finish(check.claim, false)
+		}
 		rec.Record(trace.Event{Turn: turn, Type: "run_error", Detail: msg})
 		e.setState(StateError, msg)
 		return RunResult{RunID: runID, State: StateError, Summary: msg, Turns: turn, ActionsRun: actionsRun, Duration: time.Since(started), Events: rec.Events()}, err
 	}
-	summary := ""
-	turn := 0
 
 	saveSession := func(h []provider.HistoryTurn) {
 		if len(h) > 12 {
@@ -448,7 +475,15 @@ func (e *Engine) runWithAudio(ctx context.Context, goal string, initialAudio []b
 		default:
 		}
 
-		if turn > 1 {
+		if pendingSteer != "" {
+			check.reset() // new instructions: the old result no longer counts
+		}
+		if check.pending() {
+			e.setLens(companion.Thinking, "Checking the result", -1, -1)
+			if pendingAudio == nil {
+				pendingAudio = initialAudio // a spoken goal exists only as audio
+			}
+		} else if turn > 1 {
 			e.setLens(companion.Thinking, "Planning", -1, -1)
 		}
 		frame, elems, dctx, capErr := e.captureObservation(runCtx)
@@ -473,6 +508,7 @@ func (e *Engine) runWithAudio(ctx context.Context, goal string, initialAudio []b
 			Context:        dctx,
 			Elements:       elems,
 			SteeringNote:   pendingSteer,
+			DoneClaim:      check.claim,
 			Mode:           mode,
 			Speed:          speed,
 		}
@@ -491,6 +527,7 @@ func (e *Engine) runWithAudio(ctx context.Context, goal string, initialAudio []b
 		var executedLines []string
 		var doneSummary string
 		var mutating bool
+		var quitting bool
 		var steeredMidTurn bool
 
 		// The model must keep sending: a silent stream would leave the run
@@ -560,6 +597,7 @@ func (e *Engine) runWithAudio(ctx context.Context, goal string, initialAudio []b
 				rec.Record(trace.Event{Turn: turn, Type: "quit", Command: cmd.Raw})
 				e.requestQuit()
 				doneSummary = "Closing Actilo"
+				quitting = true
 				executedLines = append(executedLines, cmd.Raw)
 				break
 			}
@@ -602,24 +640,25 @@ func (e *Engine) runWithAudio(ctx context.Context, goal string, initialAudio []b
 			provider.HistoryTurn{Role: "assistant", Text: strings.Join(executedLines, "\n")},
 		)
 
-		if doneSummary != "" && !steeredMidTurn {
-			summary = doneSummary
-			if modes.Mode(e.modeString()).Simulates() {
-				summary = dryRunSummary(summary)
+		if mutating {
+			if check.pending() {
+				rec.Record(trace.Event{Turn: turn, Type: "done_rejected", Detail: check.claim})
 			}
-			saveSession(history)
-			e.setState(StateCompleted, summary)
-			rec.Record(trace.Event{Turn: turn, Type: "run_done", Detail: summary})
-			e.emit(Event{Type: "done", State: StateCompleted, Turn: turn, Message: summary})
-			return RunResult{
-				RunID:      runID,
-				State:      StateCompleted,
-				Summary:    summary,
-				Turns:      turn,
-				ActionsRun: actionsRun,
-				Duration:   time.Since(started),
-				Events:     rec.Events(),
-			}, nil
+			check.acted()
+		}
+		if doneSummary != "" && !steeredMidTurn {
+			verdict := doneConfirmed
+			if e.cfg.VerifyDone && !quitting {
+				verdict = check.claimDone(doneSummary, turn >= e.cfg.MaxSteps)
+			}
+			if verdict != doneNeedsCheck {
+				saveSession(history)
+				if verdict == doneUnconfirmed {
+					rec.Record(trace.Event{Turn: turn, Type: "done_unconfirmed", Detail: doneSummary})
+				}
+				return finish(doneSummary, verdict == doneConfirmed)
+			}
+			rec.Record(trace.Event{Turn: turn, Type: "done_check", Detail: doneSummary})
 		}
 
 		if mutating && runCtx.Err() == nil && !steeredMidTurn {
@@ -634,8 +673,7 @@ func (e *Engine) runWithAudio(ctx context.Context, goal string, initialAudio []b
 	}
 	finalState := StateStopped
 	if runCtx.Err() == nil && turn > e.cfg.MaxSteps {
-		summary = fmt.Sprintf("Reached max_steps (%d)", e.cfg.MaxSteps)
-		finalState = StateCompleted
+		summary = fmt.Sprintf("Stopped after %d steps without finishing.", e.cfg.MaxSteps)
 	} else if summary == "" {
 		summary = "Stopped"
 	}

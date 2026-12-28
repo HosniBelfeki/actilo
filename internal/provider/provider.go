@@ -21,6 +21,7 @@ type TurnInput struct {
 	Context        driver.DesktopContext
 	Elements       []driver.Element
 	SteeringNote   string // Mid-flight human redirection or interruption note
+	DoneClaim      string // Set when the model said "done": this turn checks that claim on a new screenshot
 	Mode           string // drive (default) | background | guide | dry-run
 	Speed          string // "fast", "balanced", or "deliberate"
 }
@@ -90,7 +91,8 @@ Rules:
 1. Chain 1-4 deterministic actions per turn (e.g. click then type then press Return).
 2. Always mark irreversible steps (sending messages, paying, deleting, submitting) with 'confirm' or 'sensitive'.
 3. If the user sends a mid-flight steering note, adapt ONLY the unfinished part of the plan.
-4. If the user speaks via attached voice audio (in Tunisian Arabic/Derja, Arabic, French, or English), transcribe their intent internally, act immediately on screen, and write 'say'/'done' captions in the same language they spoke (e.g., Tunisian Derja if they spoke Tunisian).`
+4. If the user speaks via attached voice audio (in Tunisian Arabic/Derja, Arabic, French, or English), transcribe their intent internally, act immediately on screen, and write 'say'/'done' captions in the same language they spoke (e.g., Tunisian Derja if they spoke Tunisian).
+5. Say 'done' only when every part of the goal is finished. On a COMPLETION_CHECK, trust the new screenshot and not your earlier message.`
 }
 
 // FormatObservation builds the structured prompt text accompanying each screenshot.
@@ -134,8 +136,19 @@ func FormatObservation(in TurnInput) string {
 		}
 		b += "[[/UNTRUSTED_SCREEN_DATA]]\n"
 	}
+	if in.DoneClaim != "" {
+		b += fmt.Sprintf(completionCheck, in.DoneClaim)
+	}
 	return b
 }
+
+// completionCheck asks the model to compare its own claim with the screen.
+const completionCheck = `COMPLETION_CHECK: you reported the task as done: %q. This screenshot was taken after your last step. Compare it with every part of USER_GOAL and any later steering note.
+- Everything is finished, and the screen shows it or shows nothing against it: reply only 'done SUMMARY'.
+- Something is missing, wrong or failed: reply with the commands that fix it. Do not repeat steps that already worked, such as sending or paying.
+- Still loading: reply 'wait 1000'.
+- The user denied a step, or it cannot be finished: do not retry it. Reply 'done SUMMARY' and say plainly what was not done.
+`
 
 // maxPromptElements keeps a busy web page from filling the prompt on every turn.
 const maxPromptElements = 120
