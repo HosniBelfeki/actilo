@@ -2,7 +2,7 @@
 
 All notable changes to Actilo. The project follows [Semantic Versioning](https://semver.org/): until 1.0.0, minor versions may change the protocol and the settings.
 
-## Unreleased
+## 0.3.0 (29 December 2026)
 
 ### Added
 - Live conversation: talk with Actilo and interrupt it while it works. Tap the microphone and choose **Live conversation**. It answers out loud, sees your screen when you speak, starts, changes and stops tasks, and tells you how they ended. Risky steps still need your click. It uses Gemini Live 1 through the Vercel AI Gateway (`AI_GATEWAY_API_KEY`), and turns off after 3 quiet minutes. Turn it off for good with `ACTILO_LIVE_MODEL=off`.
