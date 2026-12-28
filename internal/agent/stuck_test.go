@@ -109,3 +109,23 @@ func TestSetBrainSwitchesModel(t *testing.T) {
 		t.Fatal("SetBrain did not switch the brain")
 	}
 }
+
+func TestModelIsToldAboutABadReply(t *testing.T) {
+	cfg := config.Default()
+	cfg.SettleTimeout = 20 * time.Millisecond
+	junk := []string{`<parameter name="x">162</parameter>`}
+	brain := &recordingBrain{turns: [][]string{junk, {"done Nothing to do"}}}
+	res, err := NewEngine(cfg, driver.NewMockDriver(), brain).Run(context.Background(), "look at the screen")
+	if err != nil || res.State != StateCompleted {
+		t.Fatalf("unexpected result %+v %v", res, err)
+	}
+	if brain.seen[0].BadReply || !brain.seen[1].BadReply {
+		t.Fatal("the model was not told that its reply was not understood")
+	}
+
+	brain = &recordingBrain{turns: [][]string{junk, junk, junk}}
+	res, err = NewEngine(cfg, driver.NewMockDriver(), brain).Run(context.Background(), "look at the screen")
+	if err == nil || !strings.Contains(res.Summary, "did not answer with commands") {
+		t.Fatalf("unexpected result %+v %v", res, err)
+	}
+}

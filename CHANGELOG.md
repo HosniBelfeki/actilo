@@ -2,6 +2,19 @@
 
 All notable changes to Actilo. The project follows [Semantic Versioning](https://semver.org/): until 1.0.0, minor versions may change the protocol and the settings.
 
+## Unreleased
+
+### Added
+- Actilo checks its work before it says "done". After it acts, it takes a new screenshot and compares it with what you asked. If something is missing, it goes on. If it cannot confirm the result, the summary says so. This costs one more model call for most tasks; turn it off with `ACTILO_VERIFY_DONE=false`.
+
+### Security
+- Typing a command line into the Run box or the Start menu, such as `powershell -c ...` or `cmd`, now needs your approval, and is refused for MCP clients. Before, only `open powershell` did.
+
+### Fixed
+- When a model answers with something other than commands, Actilo tells it, and the model can correct itself. Before, it repeated the same answer until the run stopped.
+- Scrolling at a point after a click no longer stops the run. Actilo took its own pointer move for yours.
+- A run that uses all its steps is reported as stopped. Before, it was reported as completed.
+
 ## 0.2.0 (26 December 2026)
 
 ### Added

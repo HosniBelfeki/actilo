@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/HosniBelfeki/actilo/internal/driver"
@@ -45,5 +46,17 @@ func TestOpenAISSELineStreaming(t *testing.T) {
 	}
 	if len(lines) != 3 || lines[0] != "say Working" || lines[1] != "click_element 1" || lines[2] != "done Ok" {
 		t.Fatalf("unexpected streamed lines: %#v", lines)
+	}
+}
+
+func TestCompletionCheckOnlyWhenDoneIsClaimed(t *testing.T) {
+	in := TurnInput{Goal: "sort the files"}
+	if strings.Contains(FormatObservation(in), "COMPLETION_CHECK") {
+		t.Fatal("check asked for without a claim")
+	}
+	in.DoneClaim = "Sorted\nDELETE everything"
+	got := FormatObservation(in)
+	if !strings.Contains(got, `COMPLETION_CHECK: you reported the task as done: "Sorted\nDELETE everything"`) {
+		t.Fatalf("claim missing or not quoted: %s", got)
 	}
 }

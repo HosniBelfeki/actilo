@@ -132,3 +132,16 @@ func TestEngineGuideModeBlocksMutatingAction(t *testing.T) {
 		t.Fatalf("expected chart_type unchanged in guide mode")
 	}
 }
+
+// Scrolling at a point moves the pointer there. That is Actilo, not the user.
+func TestScrollIsNotTakenForTheUser(t *testing.T) {
+	cfg := config.Default()
+	cfg.SettleTimeout = 20 * time.Millisecond
+	brain := provider.NewScriptedMockBrain([][]string{
+		{"click_element 1", "scroll 700,300 down 3", "wait 400", "done Scrolled"},
+	})
+	res, err := NewEngine(cfg, driver.NewMockDriver(), brain).Run(context.Background(), "scroll the page")
+	if err != nil || res.State != StateCompleted {
+		t.Fatalf("the run stopped itself: %+v %v", res, err)
+	}
+}

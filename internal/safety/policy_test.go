@@ -195,3 +195,25 @@ func TestContainsWordChecksEveryOccurrence(t *testing.T) {
 		}
 	}
 }
+
+func TestTypingAShellNeedsConfirm(t *testing.T) {
+	p := DefaultPolicy(false)
+	for _, text := range []string{
+		"cmd", "PowerShell", "command prompt", "regedit.exe", "wt",
+		`powershell -c "cd C:\x; gci *.png | %{mv $_ y}"`, "powershell mv a b", "cmd /c dir",
+		`C:\Windows\System32\cmd.exe /k`, `"C:\Program Files\PowerShell\7\pwsh.exe" -NoExit`,
+		"%comspec% /c dir", "start powershell", "runas /user:x cmd", "bash script.sh", "mshta http://x.test/a",
+	} {
+		if d := p.Evaluate(dsl.Command{Kind: dsl.CmdType, Text: text, Raw: "type " + text}, nil); !d.NeedsConfirm {
+			t.Errorf("typing %q needs no approval", text)
+		}
+	}
+	for _, text := range []string{
+		"Hello team", "terminal velocity of a cat", "how to use powershell", "show me the cmd key",
+		"share the file", "shell company", "wtf", "Bashir called", "2026-12",
+	} {
+		if d := p.Evaluate(dsl.Command{Kind: dsl.CmdType, Text: text, Raw: "type " + text}, nil); d.NeedsConfirm {
+			t.Errorf("typing %q asks for approval: %s", text, d.Reason)
+		}
+	}
+}

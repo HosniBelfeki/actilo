@@ -51,7 +51,8 @@ flowchart LR
 4. **Check.** For each command: mode check, safety gate, then the decision lane for clicks on named controls (and typed text when a model decider is configured). The lane can only add an approval.
 5. **Act or preview.** Drive and Background act. Background restores the pointer. Dry run records a `preview` event and draws a marker instead. Guide refuses every mutating command.
 6. **Settle.** After a mutating turn, poll the screen until the dHash changes and then stays quiet, or until the timeout.
-7. **Repeat** until `done`, Stop, takeover or `max_steps`.
+7. **Confirm.** When the model says `done` after acting, take a new screenshot and ask it to compare the screen with the goal. It either confirms, or goes on with the missing steps. After three checks, or if the check itself fails, the run ends and the summary says it was not confirmed. Turn it off with `ACTILO_VERIFY_DONE=false`.
+8. **Repeat** until a confirmed `done`, Stop, takeover or `max_steps`.
 
 ## Concurrency and interruption
 

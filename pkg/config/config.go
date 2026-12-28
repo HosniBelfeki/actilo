@@ -69,6 +69,8 @@ type Config struct {
 	// InstantShortcuts answers simple requests ("scroll down", "new tab")
 	// locally without a model call.
 	InstantShortcuts bool `json:"instant_shortcuts"`
+	// VerifyDone looks at the screen once more before a task is reported done.
+	VerifyDone bool `json:"verify_done"`
 
 	// Decision lane. Empty DeciderModel uses the offline heuristic.
 	DeciderModel   string        `json:"decider_model"`
@@ -147,6 +149,7 @@ func Default() Config {
 		VoiceReplies:       false,
 		Mode:               "drive",
 		InstantShortcuts:   true,
+		VerifyDone:         true,
 		DeciderTimeout:     2500 * time.Millisecond,
 		TTSModel:           "tts-1",
 		TTSVoice:           "default",
@@ -378,6 +381,9 @@ func applyEnv(cfg *Config) {
 	}
 	if v := strings.TrimSpace(os.Getenv("ACTILO_INSTANT")); v != "" {
 		cfg.InstantShortcuts = parseBool(v, cfg.InstantShortcuts)
+	}
+	if v := strings.TrimSpace(os.Getenv("ACTILO_VERIFY_DONE")); v != "" {
+		cfg.VerifyDone = parseBool(v, cfg.VerifyDone)
 	}
 	if v := strings.TrimSpace(os.Getenv("ACTILO_DECIDER_MODEL")); v != "" {
 		cfg.DeciderModel = v

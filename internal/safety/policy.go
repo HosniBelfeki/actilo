@@ -59,6 +59,10 @@ var (
 		".scpt", ".scptd", ".applescript", ".workflow", ".mpkg", ".terminal", ".tool",
 	}
 
+	// typedShellRe finds a command line started by typing it, as in the Run box
+	// ("powershell -c ..."), which never goes through the open command.
+	typedShellRe = regexp.MustCompile(`(?i)^\s*((start|conhost|env|sudo|runas(\s+/\S+)*)\s+)*["']?([^\s"']*[\\/]|[a-z]:\\[^"']*\\)?(%comspec%|cmd|powershell|pwsh|wt|bash|sh|zsh|wsl|mshta|wscript|cscript|rundll32|regsvr32|msiexec|certutil|bitsadmin|schtasks|osascript)(\.exe)?["']?(\s|$)`)
+
 	// shellApps are programs that can run arbitrary commands or change the
 	// system. Opening one by name ("open powershell") needs approval, because
 	// the driver resolves a bare name to its .exe and the suffix check above
@@ -204,8 +208,15 @@ func (p Policy) Evaluate(cmd dsl.Command, lookup ElementLookup) Decision {
 		}
 	}
 
-	// Check destructive shell commands in typed text.
+	// Check shell commands in typed text.
 	if cmd.Kind == dsl.CmdType {
+		if typesShell(cmd.Text) {
+			return Decision{
+				NeedsConfirm: true,
+				RuleID:       "shell_typed",
+				Reason:       "The text to type starts a command line or system tool",
+			}
+		}
 		if match := destructiveShellRe.FindString(cmd.Text); match != "" {
 			return Decision{
 				NeedsConfirm: true,
@@ -321,6 +332,12 @@ func opensShell(lower string) bool {
 		}
 	}
 	return false
+}
+
+// typesShell reports whether typed text starts a shell or system tool: its
+// name alone (Start menu, Run box), or a command line that begins with one.
+func typesShell(text string) bool {
+	return shellApps[appBaseName(strings.ToLower(strings.TrimSpace(text)))] || typedShellRe.MatchString(text)
 }
 
 // opensExecutable reports whether any part of an open target is an installer

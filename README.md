@@ -174,6 +174,7 @@ flowchart LR
 2. **Plan.** The model streams compact commands such as `click_element 4` or `type hello`.
 3. **Check.** Each line passes the mode check and the safety gate. A fast decision lane gives a second opinion and can only add an approval, never remove one.
 4. **Act.** The driver performs the step, waits for the screen to settle (perceptual hash, no fixed sleeps), and looks again.
+5. **Confirm.** Before it reports a task as done, Actilo compares a new screenshot with what you asked. If something is missing it goes on, and if it cannot confirm the result it says so.
 
 ## Four modes
 
