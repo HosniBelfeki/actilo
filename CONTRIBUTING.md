@@ -30,3 +30,7 @@ UI changes (pill, Lens, dashboard) go in `ui/src` (TypeScript). Run `make ui` an
 ## Pull requests
 
 Describe what changes and how you tested it. Small, focused pull requests are reviewed fastest.
+
+## License
+
+By contributing, you agree that your contribution is licensed under the [MIT License](LICENSE).

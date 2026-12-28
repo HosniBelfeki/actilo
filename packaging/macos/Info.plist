@@ -17,6 +17,6 @@
   <key>LSUIElement</key><true/>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSAppleEventsUsageDescription</key><string>Actilo presses keyboard shortcuts and reads the controls of the front window through System Events.</string>
-  <key>NSHumanReadableCopyright</key><string>Copyright (c) Actilo contributors. MIT License.</string>
+  <key>NSHumanReadableCopyright</key><string>Copyright (c) 2026 Hosni Belfeki. MIT License.</string>
 </dict>
 </plist>

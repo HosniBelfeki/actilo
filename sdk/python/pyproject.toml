@@ -9,7 +9,7 @@ description = "Python client for the Actilo voice and screen agent. Standard lib
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.10"
-authors = [{ name = "Actilo contributors" }]
+authors = [{ name = "Hosni Belfeki" }]
 keywords = ["actilo", "computer-use", "agent", "automation", "desktop"]
 classifiers = [
   "Programming Language :: Python :: 3",
