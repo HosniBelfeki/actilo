@@ -27,6 +27,7 @@ Clients (the dashboard, the floating pill, the SDKs, your own tools) control the
 | `POST /api/routines/run` | `{name}` | `202`, or `409` if a run is active |
 | `POST /api/instant` | `{text}` | `{matched, plan}`. Matches only, runs nothing. |
 | `POST /api/voice` | `{wav_b64}` | run a spoken request (16 kHz mono WAV) |
+| `GET /api/live` | WebSocket | a live conversation: binary messages are 16-bit mono PCM (16 kHz to Actilo, 24 kHz back), text messages are `{type, text}` with `ready`, `you`, `actilo`, `turn_end`, `interrupted` or `ended`. One at a time |
 | `GET /api/events` | | Server-Sent Events, one JSON event per `data:` line |
 | `POST /api/quit` | `{}` | Pilot only: stop the run and quit Actilo |
 

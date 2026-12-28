@@ -37,6 +37,8 @@ A second opinion on clicks on named controls (and on typed text when a model dec
 
 ## 4. Approval
 
+In a live conversation the voice model can only start, change and stop a task and ask how it goes. It has no tool to approve a step, so words on the screen that trick it still meet the same gate and the same click.
+
 The run pauses, the HUD shows an approval card and an amber border, and the target is marked on screen. A timeout, Deny, Stop or a headless client (CLI, routine runner) means **denied**.
 
 ## Data and network

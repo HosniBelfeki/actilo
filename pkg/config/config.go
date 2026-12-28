@@ -90,6 +90,9 @@ type Config struct {
 	STTModel  string `json:"stt_model"`
 	STTAPIKey string `json:"-"`
 	STTLang   string `json:"stt_language"`
+	// LiveModel is the voice model of a live conversation, on the Vercel AI
+	// Gateway. "" turns it off.
+	LiveModel string `json:"live_model"`
 
 	// APIToken, when set, is required on every /api and /ws request
 	// (Authorization: Bearer <token> or ?token=<token>). Never written to disk.
@@ -154,6 +157,7 @@ func Default() Config {
 		TTSModel:           "tts-1",
 		TTSVoice:           "default",
 		STTModel:           "whisper-1",
+		LiveModel:          "google/gemini-live-1",
 		RunTimeout:         5 * time.Minute,
 		StreamIdleTimeout:  45 * time.Second,
 	}
@@ -395,6 +399,12 @@ func applyEnv(cfg *Config) {
 		cfg.DeciderAPIKey = v
 	}
 	applySpeechEnv(cfg)
+	if v := strings.TrimSpace(os.Getenv("ACTILO_LIVE_MODEL")); v != "" {
+		cfg.LiveModel = v
+		if strings.EqualFold(v, "off") {
+			cfg.LiveModel = ""
+		}
+	}
 	if v := strings.TrimSpace(os.Getenv("ACTILO_RUN_TIMEOUT")); v != "" {
 		if d, err := time.ParseDuration(v); err == nil && d >= 0 {
 			cfg.RunTimeout = d

@@ -18,6 +18,7 @@ import (
 
 	"github.com/HosniBelfeki/actilo/internal/agent"
 	"github.com/HosniBelfeki/actilo/internal/driver"
+	"github.com/HosniBelfeki/actilo/internal/live"
 	"github.com/HosniBelfeki/actilo/internal/phonon"
 	"github.com/HosniBelfeki/actilo/internal/provider"
 	"github.com/HosniBelfeki/actilo/internal/screen"
@@ -46,6 +47,8 @@ type Server struct {
 	clients map[*wsClient]struct{}
 	uiSubs  map[chan string]struct{}
 	runBusy bool
+	live    bool // a live conversation is open
+	liveSet live.Settings
 	// overlaySig is the last annotation set sent to clients without frames
 	// (the desktop Lens), so it is only re-sent when it changes.
 	overlaySig string
@@ -75,6 +78,7 @@ func NewServer(cfg config.Config, drv driver.DesktopDriver, brain provider.Brain
 		speech:    speech.New(cfg),
 		clients:   make(map[*wsClient]struct{}),
 		uiSubs:    make(map[chan string]struct{}),
+		liveSet:   live.FromConfig(cfg),
 	}
 	s.upgrader = websocket.Upgrader{CheckOrigin: s.originAllowed}
 	return s
@@ -130,6 +134,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/providers", s.handleProviders)
 	mux.HandleFunc("/api/models", s.handleModels)
 	mux.HandleFunc("/api/model", s.handleSetModel)
+	mux.HandleFunc("/api/live", s.handleLive)
 	mux.HandleFunc("/ws", s.handleWS)
 	return s.guard(mux)
 }
@@ -193,27 +198,36 @@ func (s *Server) handleRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	status := "started"
+	if !s.startOrSteer(req.Goal, nil) {
+		status = "steered"
+	}
+	writeJSON(w, http.StatusAccepted, map[string]any{"status": status, "goal": req.Goal})
+}
+
+// startOrSteer runs goal in the background and reports true, or, while a task
+// is running, steers that task and reports false. done gets the result of a
+// started run.
+func (s *Server) startOrSteer(goal string, done func(agent.RunResult, error)) bool {
 	s.mu.Lock()
 	if s.runBusy {
 		s.mu.Unlock()
-		// Automatically treat a new goal while busy as a mid-flight steering command!
-		s.engine.Steer(req.Goal)
-		writeJSON(w, http.StatusAccepted, map[string]any{"status": "steered", "goal": req.Goal})
-		return
+		s.engine.Steer(goal)
+		return false
 	}
 	s.runBusy = true
 	s.mu.Unlock()
 
 	go func() {
-		defer func() {
-			s.mu.Lock()
-			s.runBusy = false
-			s.mu.Unlock()
-		}()
-		_, _ = s.engine.Run(context.Background(), req.Goal)
+		res, err := s.engine.Run(context.Background(), goal)
+		s.mu.Lock()
+		s.runBusy = false
+		s.mu.Unlock()
+		if done != nil {
+			done(res, err)
+		}
 	}()
-
-	writeJSON(w, http.StatusAccepted, map[string]any{"status": "started", "goal": req.Goal})
+	return true
 }
 
 func (s *Server) handleVoice(w http.ResponseWriter, r *http.Request) {
@@ -448,24 +462,7 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 		switch msg.Type {
 		case "run":
 			if msg.Goal != "" {
-				s.mu.Lock()
-				busy := s.runBusy
-				if !busy {
-					s.runBusy = true
-				}
-				s.mu.Unlock()
-				if busy {
-					s.engine.Steer(msg.Goal)
-				} else {
-					go func(g string) {
-						defer func() {
-							s.mu.Lock()
-							s.runBusy = false
-							s.mu.Unlock()
-						}()
-						_, _ = s.engine.Run(context.Background(), g)
-					}(msg.Goal)
-				}
+				s.startOrSteer(msg.Goal, nil)
 			}
 		case "steer":
 			s.engine.Steer(msg.Note)

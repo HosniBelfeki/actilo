@@ -21,7 +21,8 @@
     "POST /api/preferences": "PreferencesRequest",
     "POST /api/routines/run": "RoutineRunRequest",
     "POST /api/instant": "InstantRequest",
-    "POST /api/voice": "{ wav_b64: string }"
+    "POST /api/voice": "{ wav_b64: string }",
+    "GET /api/live": "WebSocket: PCM16 mono, 16 kHz in, 24 kHz out; events { type, text }"
   },
   "x-auth": "Without ACTILO_API_TOKEN, the Host header must be a loopback name, an IP address, the listen host or the host of an origin in ACTILO_ALLOWED_ORIGINS. Browser requests must come from the HUD's own origin, a loopback origin or ACTILO_ALLOWED_ORIGINS. When ACTILO_API_TOKEN is set, send Authorization: Bearer <token> or ?token=<token> on /api/* and /ws.",
   "oneOf": [

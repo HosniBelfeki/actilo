@@ -5,6 +5,7 @@ All notable changes to Actilo. The project follows [Semantic Versioning](https:/
 ## Unreleased
 
 ### Added
+- Live conversation: talk with Actilo and interrupt it while it works. Tap the microphone and choose **Live conversation**. It answers out loud, sees your screen when you speak, starts, changes and stops tasks, and tells you how they ended. Risky steps still need your click. It uses Gemini Live 1 through the Vercel AI Gateway (`AI_GATEWAY_API_KEY`), and turns off after 3 quiet minutes. Turn it off for good with `ACTILO_LIVE_MODEL=off`.
 - Actilo checks its work before it says "done". After it acts, it takes a new screenshot and compares it with what you asked. If something is missing, it goes on. If it cannot confirm the result, the summary says so. This costs one more model call for most tasks; turn it off with `ACTILO_VERIFY_DONE=false`.
 
 ### Security

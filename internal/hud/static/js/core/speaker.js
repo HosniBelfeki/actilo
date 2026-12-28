@@ -11,6 +11,8 @@ export class Speaker {
     last = "";
     lastAt = 0;
     status;
+    /** Set during a live conversation, whose voice says the news itself. */
+    muted = false;
     /** Called with true while audio plays. */
     onSpeaking = () => undefined;
     defaultOn;
@@ -54,7 +56,7 @@ export class Speaker {
      */
     async say(text) {
         const clean = text.trim();
-        if (!clean || !this.enabled)
+        if (!clean || !this.enabled || this.muted)
             return;
         if (clean === this.last && Date.now() - this.lastAt < 4000)
             return;

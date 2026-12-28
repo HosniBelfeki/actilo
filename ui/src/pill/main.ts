@@ -8,10 +8,11 @@
 import { Engine, MODES, normalizeMode, type AgentEvent, type Mode, type Snapshot } from "../core/engine.ts";
 import { host, isDesktop } from "../core/host.ts";
 import { $, h } from "../core/dom.ts";
+import { Live } from "../core/live.ts";
 import { Voice } from "../core/voice.ts";
 import { Speaker } from "../core/speaker.ts";
 
-type Sheet = "none" | "mode" | "more" | "model" | "ask" | "result";
+type Sheet = "none" | "mode" | "more" | "model" | "ask" | "result" | "talk";
 interface ProviderInfo { id: string; name: string; ready: boolean; key_env?: string }
 interface ModelInfo { id: string; name?: string; vision?: boolean }
 
@@ -29,6 +30,8 @@ const ICON: Record<string, string> = {
   power: '<path d="M10 3v6.5"/><path d="M6.2 5.6a6 6 0 1 0 7.6 0"/>',
   shield: '<path d="M10 3 4.5 5v4.5c0 3.4 2.3 6.2 5.5 7.5 3.2-1.3 5.5-4.1 5.5-7.5V5L10 3Z"/>',
   eye: '<path d="M2.5 10c1.8-3.4 4.3-5 7.5-5s5.7 1.6 7.5 5c-1.8 3.4-4.3 5-7.5 5s-5.7-1.6-7.5-5Z"/><circle cx="10" cy="10" r="2.2"/>',
+  live: '<path d="M4 8.5v3M7 6v8M10 3.5v13M13 6v8M16 8.5v3"/>',
+  mic: '<rect x="7.25" y="2.75" width="5.5" height="9.5" rx="2.75"/><path d="M4.5 9.5a5.5 5.5 0 0 0 11 0M10 15v2.25"/>',
   speak: '<path d="M4 8v4h3l4 3.5v-11L7 8H4Z"/><path d="M13.5 7.5a3.5 3.5 0 0 1 0 5M15.5 5.5a6.4 6.4 0 0 1 0 9"/>',
 };
 
@@ -48,6 +51,7 @@ function svg(name: string, cls = ""): SVGSVGElement {
 
 const engine = new Engine(false);
 const voice = new Voice();
+const live = new Live(engine);
 const speaker = new Speaker(engine, true);
 
 const app = $("app");
@@ -207,12 +211,39 @@ function showMoreSheet(): void {
   const items = [
     ...(local && !speaker.available ? [] : [speechItem()]),
     ...(local ? [local] : []),
+    ...(speaker.status?.live?.available ? [item("live", "How to talk", talkMode() === "live" ? "Live conversation" : "One sentence at a time", showTalkSheet)] : []),
     item("dashboard", "Open dashboard", "Live view, routines and readiness", () => { closeSheet(); host.open("/"); }),
     item("erase", "Clear memory", "Forget this session's earlier requests", () => { closeSheet(); void engine.api("/api/reset", {}); setState("done", "Memory cleared"); }),
   ];
   if (isDesktop) items.push(item("power", "Quit Actilo", "Stops the engine and closes Actilo", () => host.quit(), { danger: true }));
   openSheet("more", ...items);
   actionBtn.setAttribute("aria-expanded", "true");
+}
+
+// The microphone can hold a live conversation or take one sentence at a time.
+// The first use asks, because a live conversation sends sound all the time.
+const TALK_KEY = "actilo-talk";
+type Talk = "live" | "sentence";
+
+function talkMode(): Talk | null {
+  const v = localStorage.getItem(TALK_KEY);
+  return v === "live" || v === "sentence" ? v : null;
+}
+
+function showTalkSheet(): void {
+  const choose = (t: Talk) => {
+    localStorage.setItem(TALK_KEY, t);
+    closeSheet();
+    if (live.active) live.stop();
+    if (voice.active) voice.stop();
+    void toggleTalk();
+  };
+  const model = (speaker.status?.live?.model ?? "").replace(/^.*\//, "");
+  openSheet("talk",
+    h("div", { class: "title" }, "How do you want to talk?"),
+    item("live", "Live conversation", "Talk freely and interrupt. It sees your screen while you speak", () => choose("live"), { checked: talkMode() === "live" }),
+    item("mic", "One sentence at a time", "Say a task, pause, and Actilo does it", () => choose("sentence"), { checked: talkMode() === "sentence" }),
+    h("div", { class: "note", text: `While live is on, your microphone goes to ${model || "the voice model"} through the Vercel AI Gateway. It turns off after 3 quiet minutes.` }));
 }
 
 function speechItem(): HTMLButtonElement {
@@ -444,7 +475,7 @@ engine.on("snapshot", (s: Snapshot) => {
   applyMode(normalizeMode(s.mode));
   const busy = s.state === "running" || s.state === "awaiting_review";
   setRunning(busy);
-  if (!busy && ["thinking", "working", "listening"].includes(app.dataset.state ?? "") && !voice.active) setState("idle");
+  if (!busy && ["thinking", "working", "listening"].includes(app.dataset.state ?? "") && !talking()) setState("idle");
   // Opened (or reconnected) in the middle of a task: say so at once instead
   // of waiting for the next event.
   if (busy && app.dataset.state === "idle") setState(s.state === "awaiting_review" ? "approval" : "working");
@@ -462,14 +493,14 @@ engine.on("state", (ev: AgentEvent) => {
       setState("error", ev.message ?? "Something went wrong");
       void speaker.say(ev.message ? `I stopped. ${ev.message}` : "I stopped.");
     }
-    else if (ev.state === "stopped" && app.dataset.state !== "handoff") setState(voice.active ? "listening" : "idle");
+    else if (ev.state === "stopped" && app.dataset.state !== "handoff") setState(talking() ? "listening" : "idle");
   }
 });
 
 engine.on("companion", (ev: AgentEvent) => {
   const st = String(ev.meta?.state ?? "idle");
   if (st === "error") return; // the state event carries the full message
-  if (st === "idle") { if (sheet !== "result") setState(voice.active ? "listening" : "idle"); return; }
+  if (st === "idle") { if (sheet !== "result") setState(talking() ? "listening" : "idle"); return; }
   setState(st, ev.message ?? "");
 });
 
@@ -507,7 +538,7 @@ engine.on("model", (ev: AgentEvent) => showModel(String(ev.meta?.provider ?? cur
 engine.on("ui_trigger", (kind: string) => {
   if (kind === "toggle_listen") {
     if (isDesktop) host.focus();
-    void toggleVoice();
+    void toggleTalk();
   }
 });
 
@@ -610,7 +641,59 @@ async function toggleVoice(): Promise<void> {
     },
   });
 }
-micBtn.addEventListener("click", () => void toggleVoice());
+
+const talking = (): boolean => voice.active || live.active;
+
+/** The microphone button and Ctrl+Shift+Space. */
+async function toggleTalk(): Promise<void> {
+  if (live.active) { live.stop(); return; }
+  if (voice.active) { voice.stop(); return; }
+  if (sheet === "talk") { closeSheet(); return; }
+  if (!speaker.status) await speaker.refresh();
+  if (!speaker.status?.live?.available) return toggleVoice();
+  const how = talkMode();
+  if (how === null) { showTalkSheet(); return; }
+  return how === "live" ? startLive() : toggleVoice();
+}
+
+/** A live conversation: both sides can talk at any time while Actilo works. */
+async function startLive(): Promise<void> {
+  speaker.stop();
+  speaker.muted = true;
+  micBtn.classList.add("is-on", "is-live");
+  micBtn.setAttribute("aria-pressed", "true");
+  setState("listening", "Connecting…");
+  // Text about the conversation never hides what a running task is doing.
+  const show = (text: string) => { if (!running && sheet !== "ask") setState("listening", text); };
+  await live.start({
+    onReady: () => show("Live. Just talk, tap the mic to end"),
+    onLevel: (l) => {
+      const v = l.toFixed(2);
+      micBtn.style.setProperty("--level", v);
+      app.style.setProperty("--level", v);
+    },
+    onYou: (text) => show(`“${text}”`),
+    onActilo: (text) => show(text),
+    onTalking: (on) => app.classList.toggle("is-speaking", on),
+    onEnd: (reason) => {
+      speaker.muted = false;
+      micBtn.classList.remove("is-on", "is-live");
+      micBtn.setAttribute("aria-pressed", "false");
+      micBtn.style.removeProperty("--level");
+      app.style.removeProperty("--level");
+      app.classList.remove("is-speaking");
+      if (reason && !running) setState("error", sentence(reason));
+      else if (!running && app.dataset.state === "listening") setState("idle");
+    },
+  });
+}
+
+/** Engine errors start with a small letter. */
+function sentence(s: string): string {
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+micBtn.addEventListener("click", () => void toggleTalk());
 
 // ------------------------------------------------------------ start
 

@@ -208,6 +208,10 @@ Then set `ACTILO_TTS_URL=http://127.0.0.1:8880/v1` (already in `.env.example`) a
 
 Set `PHONON_MODEL` to switch. Any OpenAI-compatible speech server works the same way. While the local voice is installed, Actilo uses it instead of the server.
 
+**Live conversation.** Talk with Actilo like on a call, and interrupt it while it works. Add `AI_GATEWAY_API_KEY`, tap the microphone in the pill and choose **Live conversation**. It answers out loud, sees your screen when you speak, starts, changes and stops tasks, and tells you how they ended. Steps such as Send, Pay and Delete still need your click: the voice cannot approve them.
+
+While it is on, your microphone and a picture of the screen (when you speak, at most every 3 seconds) go to Gemini Live 1 through the Vercel AI Gateway, which bills the usage to your key. It turns off after 3 quiet minutes. `ACTILO_LIVE_MODEL=off` removes it.
+
 **Microphone.** Without speech-to-text, the microphone sends audio to the planner model, which must accept audio (Gemini Live, for example). To talk to any model, point `ACTILO_STT_URL` at an OpenAI-compatible `/audio/transcriptions` server.
 
 ## Safety
