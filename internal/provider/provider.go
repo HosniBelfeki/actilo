@@ -22,6 +22,7 @@ type TurnInput struct {
 	Elements       []driver.Element
 	SteeringNote   string // Mid-flight human redirection or interruption note
 	DoneClaim      string // Set when the model said "done": this turn checks that claim on a new screenshot
+	BadReply       bool   // The last reply held text that is not a command
 	Mode           string // drive (default) | background | guide | dry-run
 	Speed          string // "fast", "balanced", or "deliberate"
 }
@@ -136,11 +137,19 @@ func FormatObservation(in TurnInput) string {
 		}
 		b += "[[/UNTRUSTED_SCREEN_DATA]]\n"
 	}
+	if in.BadReply {
+		b += badReply
+	}
 	if in.DoneClaim != "" {
 		b += fmt.Sprintf(completionCheck, in.DoneClaim)
 	}
 	return b
 }
+
+// badReply tells the model why nothing happened. Some models fall back to the
+// tool-call markup they were trained on, and repeat it until they are told.
+const badReply = `LAST_REPLY_PROBLEM: some of your last reply was not Actilo commands and was not run. Reply with plain command lines only, such as 'click 512,300'. No tool calls, no markup, no explanation.
+`
 
 // completionCheck asks the model to compare its own claim with the screen.
 const completionCheck = `COMPLETION_CHECK: you reported the task as done: %q. This screenshot was taken after your last step. Compare it with every part of USER_GOAL and any later steering note.

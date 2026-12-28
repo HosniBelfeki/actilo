@@ -414,6 +414,7 @@ func (e *Engine) runWithAudio(ctx context.Context, goal string, initialAudio []b
 	summary := ""
 	turn := 0
 	var check doneCheck
+	badReply := false
 
 	finish := func(s string, confirmed bool) (RunResult, error) {
 		if modes.Mode(e.modeString()).Simulates() {
@@ -509,11 +510,13 @@ func (e *Engine) runWithAudio(ctx context.Context, goal string, initialAudio []b
 			Elements:       elems,
 			SteeringNote:   pendingSteer,
 			DoneClaim:      check.claim,
+			BadReply:       badReply,
 			Mode:           mode,
 			Speed:          speed,
 		}
 		pendingSteer = ""
 		pendingAudio = nil
+		badReply = false
 
 		stream, sErr := brain.StreamTurn(turnCtx, turnIn)
 		if sErr != nil {
@@ -585,6 +588,7 @@ func (e *Engine) runWithAudio(ctx context.Context, goal string, initialAudio []b
 			}
 			if pErr != nil {
 				rec.Record(trace.Event{Turn: turn, Type: "dsl_parse_error", Command: chunk.Line, Detail: pErr.Error()})
+				badReply = true
 				continue
 			}
 
@@ -630,6 +634,10 @@ func (e *Engine) runWithAudio(ctx context.Context, goal string, initialAudio []b
 			} else {
 				lastTurn, repeats = sig, 0
 			}
+			if repeats >= 2 && sig == "" {
+				msg := "The model did not answer with commands that Actilo understands. Try again, or pick another model."
+				return fail(turn, msg, errors.New(msg))
+			}
 			if repeats >= 2 {
 				return fail(turn, "Stopped: the same steps repeated three times without progress.", errors.New("repeated steps"))
 			}
@@ -637,7 +645,7 @@ func (e *Engine) runWithAudio(ctx context.Context, goal string, initialAudio []b
 
 		history = append(history,
 			provider.HistoryTurn{Role: "user", Text: provider.FormatObservation(turnIn), ScreenshotJPEG: frame.JPEG},
-			provider.HistoryTurn{Role: "assistant", Text: strings.Join(executedLines, "\n")},
+			provider.HistoryTurn{Role: "assistant", Text: defaultStr(strings.Join(executedLines, "\n"), "(no command was run)")},
 		)
 
 		if mutating {

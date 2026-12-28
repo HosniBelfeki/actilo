@@ -11,6 +11,7 @@ All notable changes to Actilo. The project follows [Semantic Versioning](https:/
 - Typing a command line into the Run box or the Start menu, such as `powershell -c ...` or `cmd`, now needs your approval, and is refused for MCP clients. Before, only `open powershell` did.
 
 ### Fixed
+- When a model answers with something other than commands, Actilo tells it, and the model can correct itself. Before, it repeated the same answer until the run stopped.
 - Scrolling at a point after a click no longer stops the run. Actilo took its own pointer move for yours.
 - A run that uses all its steps is reported as stopped. Before, it was reported as completed.
 
