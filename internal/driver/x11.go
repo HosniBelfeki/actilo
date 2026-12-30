@@ -269,7 +269,17 @@ func (x *X11Driver) OpenApp(ctx context.Context, target string) error {
 	}
 	cmd := exec.Command(program)
 	cmd.Env = append(os.Environ(), "DISPLAY="+x.display)
-	return cmd.Start()
+	return startAndForget(cmd)
+}
+
+// startAndForget starts a program that goes on by itself, and collects it when
+// it ends, so that no dead process stays behind.
+func startAndForget(cmd *exec.Cmd) error {
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	go func() { _ = cmd.Wait() }()
+	return nil
 }
 
 // x11Program resolves an open target to one program. Arguments are refused, as
@@ -290,7 +300,7 @@ func x11Program(target string) (string, error) {
 func (x *X11Driver) OpenURL(ctx context.Context, rawURL string) error {
 	cmd := exec.Command("xdg-open", rawURL)
 	cmd.Env = append(os.Environ(), "DISPLAY="+x.display)
-	return cmd.Start()
+	return startAndForget(cmd)
 }
 
 // CursorPosition queries current physical cursor position on X11.
@@ -382,6 +392,8 @@ func (x *X11Driver) screenSize(ctx context.Context) (int, int) {
 	return 1280, 720
 }
 
+// run runs a command. Its error names the program, not the arguments, because
+// the arguments can hold text the user typed.
 func (x *X11Driver) run(ctx context.Context, name string, args ...string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Env = append(os.Environ(), "DISPLAY="+x.display)
@@ -389,7 +401,11 @@ func (x *X11Driver) run(ctx context.Context, name string, args ...string) ([]byt
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
-		return nil, fmt.Errorf("%s %v: %w (%s)", name, args, err, strings.TrimSpace(stderr.String()))
+		msg := strings.TrimSpace(stderr.String())
+		if len(msg) > 200 {
+			msg = msg[:200]
+		}
+		return nil, fmt.Errorf("%s: %w (%s)", name, err, msg)
 	}
 	return stdout.Bytes(), nil
 }

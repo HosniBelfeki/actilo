@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -35,5 +36,12 @@ func TestX11SaysThatControlsAreUnread(t *testing.T) {
 	x.trust = true
 	if _, err := x.Elements(context.Background(), true); err != nil {
 		t.Errorf("error on a trusted desktop = %v", err)
+	}
+}
+
+func TestX11ErrorsDoNotRepeatTypedText(t *testing.T) {
+	_, err := NewX11Driver(":7").run(context.Background(), "actilo-no-such-tool", "type", "my secret words")
+	if err == nil || strings.Contains(err.Error(), "secret") {
+		t.Errorf("error = %v", err)
 	}
 }
