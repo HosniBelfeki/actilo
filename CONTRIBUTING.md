@@ -19,7 +19,7 @@ UI changes (pill, Lens, dashboard) go in `ui/src` (TypeScript). Run `make ui` an
 
 ## Rules
 
-- Keep dependencies minimal. The engine depends only on `github.com/gorilla/websocket`; the SDKs have no runtime dependencies.
+- Keep dependencies minimal. The engine depends on `github.com/gorilla/websocket`, on `github.com/godbus/dbus` to read controls on Linux, and on WebView2 bindings for the Windows pill; the SDKs have no runtime dependencies.
 - Every new DSL command needs parser tests (`internal/dsl`) and a decision in the safety gate (`internal/safety`).
 - The decision lane and new checks may only make the gate stricter.
 - Never log or persist a key, a goal's secrets or screen content outside traces. Traces go through `internal/redact`.

@@ -26,7 +26,7 @@ Actilo sends real input to a real desktop. Its checks run in code, in this order
 | Clicking a control labelled Send, Pay, Delete, Submit, Publish, Authorize, ... | Approval |
 | `ACTILO_CONFIRM_ALL=true` | Approval for every mutating step |
 
-A click by position is judged by the named controls under it. If the app exposes no accessibility tree, as on the X11 driver, Actilo cannot know what is there: use `ACTILO_CONFIRM_ALL=true` when that matters. Pressing Enter in a form is not recognised as sending it.
+A click by position is judged by the named controls under it. When Actilo cannot read the controls of the window, or only a part of them, a click on an unknown spot needs an approval, on Windows, macOS and Linux. The Docker sandbox turns this off with `ACTILO_TRUST_DESKTOP=true`, because its desktop holds nothing of value: do not set it on your own computer. Pressing Enter in a form is not recognised as sending it.
 
 ## 3. Decision lane (`internal/decide`)
 
