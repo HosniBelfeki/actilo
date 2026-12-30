@@ -189,34 +189,52 @@ type macElement struct {
 	H     float64 `json:"h"`
 }
 
+// macRead is the answer of the elements script. State is "ok", "partial" when
+// the window has more controls than the list, or "none" without a window.
+type macRead struct {
+	State string       `json:"state"`
+	Els   []macElement `json:"els"`
+}
+
 // Elements reads the controls of the frontmost window through the macOS
-// accessibility tree. It returns nil, not an error, when the tree cannot be
-// read, so the model falls back to the screenshot.
+// accessibility tree. Without a full list it says so (ErrControlsUnread,
+// ErrControlsPartial), because a click on an unknown spot then needs approval.
 func (m *MacDriver) Elements(ctx context.Context, redactPasswords bool) ([]Element, error) {
 	if !m.elements {
-		return nil, nil
+		return nil, ErrControlsUnread
 	}
 	m.mu.RLock()
 	w, h := m.pointsW, m.pointsH
 	m.mu.RUnlock()
 	if w <= 0 || h <= 0 {
 		in, err := m.info(ctx)
-		if err != nil {
-			return nil, nil
+		if err != nil || in.W <= 0 || in.H <= 0 {
+			return nil, ErrControlsUnread
 		}
 		w, h = in.W, in.H
 	}
 	tctx, cancel := context.WithTimeout(ctx, 4*time.Second)
 	defer cancel()
-	out, err := m.jxa(tctx, jxaElements, "120", "6")
+	out, err := m.jxa(tctx, jxaElements, "400", "24", "2800")
 	if err != nil {
-		return nil, nil
+		return nil, ErrControlsUnread
 	}
-	var raw []macElement
+	var raw macRead
 	if err := json.Unmarshal(bytes.TrimSpace(out), &raw); err != nil {
-		return nil, nil
+		return nil, ErrControlsUnread
 	}
-	return macElementsToElements(raw, w, h, redactPasswords), nil
+	els := macElementsToElements(raw.Els, w, h, redactPasswords)
+	if len(els) == 0 {
+		return nil, ErrControlsUnread // the app may draw its controls by itself
+	}
+	switch raw.State {
+	case "ok":
+		return els, nil
+	case "partial":
+		return els, ErrControlsPartial
+	default:
+		return nil, ErrControlsUnread
+	}
 }
 
 func macElementsToElements(raw []macElement, w, h float64, redactPasswords bool) []Element {
@@ -639,34 +657,41 @@ function run(){
 }`
 
 // jxaElements walks the frontmost window breadth first, reading each level's
-// properties in one Apple event per property, and keeps controls a user can act on.
+// properties in one Apple event per property, and keeps controls a user can act
+// on. It stops in time and then says that the list is only a part. So does an
+// empty web page: browsers fill it only when accessibility is on for them.
 const jxaElements = `function run(a){ a = a.slice(1);
-  var maxN = +a[0], maxD = +a[1];
+  var maxN = +a[0], maxD = +a[1], end = Date.now() + (+a[2]), partial = false;
+  function done(state, els){ return JSON.stringify({state: state, els: els}); }
   var keep = {AXButton:1, AXTextField:1, AXTextArea:1, AXSecureTextField:1, AXSearchField:1, AXCheckBox:1,
     AXRadioButton:1, AXPopUpButton:1, AXMenuButton:1, AXLink:1, AXComboBox:1, AXSlider:1, AXMenuItem:1,
     AXDisclosureTriangle:1, AXTab:1, AXIncrementor:1, AXCell:1, AXMenuBarItem:1};
   function get(c, f){ try { return c[f]() || []; } catch (e) { return []; } }
   var se = Application('System Events');
   var procs = se.applicationProcesses.whose({frontmost: true});
-  if (procs.length === 0) { return '[]'; }
+  if (procs.length === 0) { return done('none', []); }
   var wins = procs[0].windows;
-  if (wins.length === 0) { return '[]'; }
-  var out = [], level = [wins[0]];
-  for (var d = 0; d < maxD && level.length && out.length < maxN; d++) {
+  if (wins.length === 0) { return done('none', []); }
+  var out = [], level = [{el: wins[0], web: false}];
+  for (var d = 0; level.length; d++) {
+    if (d >= maxD) { partial = true; break; }
     var next = [];
-    for (var i = 0; i < level.length && out.length < maxN; i++) {
-      var kids = level[i].uiElements;
-      var roles = get(kids, 'role');
-      if (!roles.length) { continue; }
+    for (var i = 0; i < level.length; i++) {
+      if (out.length >= maxN || Date.now() > end) { return done('partial', out); }
+      var kids = level[i].el.uiElements;
+      var roles;
+      try { roles = kids.role() || []; } catch (e) { partial = true; continue; }
+      if (!roles.length) { partial = partial || level[i].web; continue; }
       var names = get(kids, 'name'), descs = get(kids, 'description'), pos = get(kids, 'position'), sz = get(kids, 'size'), subs = get(kids, 'subrole');
       for (var j = 0; j < roles.length; j++) {
-        if (keep[roles[j]] && pos[j] && sz[j] && out.length < maxN) {
+        if (keep[roles[j]]) {
+          if (!pos[j] || !sz[j] || out.length >= maxN) { partial = true; continue; }
           out.push({role: roles[j], sub: subs[j] || '', label: names[j] || descs[j] || '', x: pos[j][0], y: pos[j][1], w: sz[j][0], h: sz[j][1]});
         }
-        if (next.length < 400) { next.push(kids[j]); }
+        if (next.length < 2000) { next.push({el: kids[j], web: roles[j] === 'AXWebArea'}); } else { partial = true; }
       }
     }
     level = next;
   }
-  return JSON.stringify(out);
+  return done(partial ? 'partial' : 'ok', out);
 }`
