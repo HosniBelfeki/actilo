@@ -126,7 +126,7 @@ func Run(ctx context.Context, cfg config.Config, opt Options) Report {
 			fix = "Actilo uses the screencapture, osascript and open tools that ship with macOS. Check they are on PATH, or use --driver mock."
 		}
 		if runtime.GOOS == "linux" {
-			fix = "Start an X11 session (or Xvfb) and set DISPLAY, or run the Docker sandbox: docker compose up --build"
+			fix = "Actilo needs an X11 session with xdotool and scrot. You can also run the Docker sandbox: docker compose up --build"
 		}
 		add(Check{ID: "driver", Severity: Error, Message: "No desktop driver: " + err.Error(), Fix: fix})
 	} else {
@@ -143,6 +143,12 @@ func Run(ctx context.Context, cfg config.Config, opt Options) Report {
 				add(Check{ID: "macos_permissions", Severity: OK, Message: "Screen Recording and Accessibility are granted."})
 			}
 		}
+	}
+
+	if cfg.TrustDesktop && r.Driver == "x11" {
+		add(Check{ID: "trust_desktop", Severity: Warn,
+			Message: "ACTILO_TRUST_DESKTOP is on: clicks on controls that Actilo cannot read go through without approval.",
+			Fix:     "Keep it for a sandbox. On your own computer, remove ACTILO_TRUST_DESKTOP."})
 	}
 
 	// Trace folder.

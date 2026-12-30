@@ -224,3 +224,76 @@ func TestMacScriptsParse(t *testing.T) {
 		}
 	}
 }
+
+func TestMacSaysWhenControlsAreMissing(t *testing.T) {
+	const button = `{"role":"AXButton","label":"OK","x":10,"y":10,"w":20,"h":20}`
+	for _, c := range []struct {
+		out  string
+		n    int
+		want error
+	}{
+		{`{"state":"ok","els":[` + button + `]}`, 1, nil},
+		{`{"state":"ok","els":[]}`, 0, ErrControlsUnread},
+		{`{"state":"partial","els":[` + button + `]}`, 1, ErrControlsPartial},
+		{`{"state":"none","els":[]}`, 0, ErrControlsUnread},
+		{`not json`, 0, ErrControlsUnread},
+		{``, 0, ErrControlsUnread},
+	} {
+		m, f := newFakeMac()
+		f.out["uiElements"] = c.out
+		els, err := m.Elements(context.Background(), true)
+		if !errors.Is(err, c.want) || len(els) != c.n {
+			t.Errorf("%q: %d elements, error %v; want %d, %v", c.out, len(els), err, c.n, c.want)
+		}
+	}
+}
+
+// TestMacElementsScript runs the script that reads a window in Node, against a
+// window made of plain objects. osascript itself only exists on a Mac.
+func TestMacElementsScript(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node not installed")
+	}
+	const stub = `
+function make(n){
+  var kids = (n.kids || []).map(make), all = kids.slice();
+  function list(f){ return function(){ if (n.broken) { throw new Error('no answer'); } return (n.kids || []).map(f); }; }
+  all.role = list(function(k){ return k.role; });
+  all.name = list(function(k){ return k.name || null; });
+  all.description = list(function(){ return null; });
+  all.subrole = list(function(){ return null; });
+  all.position = list(function(k){ return k.lost ? null : [10, 20]; });
+  all.size = list(function(){ return [30, 40]; });
+  return {uiElements: all};
+}
+var B = {role: 'AXButton', name: 'Send'}, many = [], deep = {role: 'AXGroup', kids: [B]};
+for (var i = 0; i < 500; i++) { many.push(B); }
+for (var i = 0; i < 30; i++) { deep = {role: 'AXGroup', kids: [deep]}; }
+var cases = {
+  whole: {kids: [B, {role: 'AXGroup', kids: [B]}]}, many: {kids: many}, deep: {kids: [B, deep]},
+  lost: {kids: [B, {role: 'AXButton', lost: true}]}, broken: {kids: [B, {role: 'AXGroup', broken: true}]},
+  web: {kids: [B, {role: 'AXWebArea'}]}, page: {kids: [{role: 'AXWebArea', kids: [B]}]}, none: null
+};
+var out = [];
+for (var name in cases) {
+  var win = cases[name];
+  global.Application = function(){ return {applicationProcesses: {whose: function(){ return [{windows: win ? [make(win)] : []}]; }}}; };
+  var r = JSON.parse(run(['actilo', '400', '24', '2800']));
+  out.push(name + '=' + r.state + ':' + r.els.length);
+}
+console.log(out.join(' '));
+`
+	path := filepath.Join(t.TempDir(), "elements.js")
+	if err := os.WriteFile(path, []byte(jxaElements+stub), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := exec.Command(node, path).CombinedOutput()
+	if err != nil {
+		t.Fatalf("%v\n%s", err, got)
+	}
+	const want = "whole=ok:2 many=partial:400 deep=partial:1 lost=partial:1 broken=partial:1 web=partial:1 page=ok:1 none=none:0"
+	if s := strings.TrimSpace(string(got)); s != want {
+		t.Errorf("got  %s\nwant %s", s, want)
+	}
+}

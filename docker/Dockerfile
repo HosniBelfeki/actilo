@@ -14,7 +14,8 @@ ENV DEBIAN_FRONTEND=noninteractive \
     DISPLAY=:99 \
     ACTILO_DRIVER=x11 \
     ACTILO_PROVIDER=mock \
-    ACTILO_LISTEN=:8080
+    ACTILO_LISTEN=:8080 \
+    ACTILO_TRUST_DESKTOP=true
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates \

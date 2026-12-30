@@ -2,6 +2,20 @@
 
 All notable changes to Actilo. The project follows [Semantic Versioning](https://semver.org/): until 1.0.0, minor versions may change the protocol and the settings.
 
+## Unreleased
+
+### Security
+- On macOS and Linux, a click on a control that Actilo cannot read now needs your approval, as on Windows. Before, a click by position on a button such as Send or Delete could go through without one: on Linux because no control was read, on macOS when reading failed or the window had many controls.
+- On Linux, an error while typing no longer repeats the text that was typed.
+
+### Added
+- On Linux (X11), Actilo reads the buttons, fields and links of the window in front, so it can click them by name and see what is risky. It works with apps that support accessibility (AT-SPI2). For other apps, clicks need your approval.
+- `ACTILO_TRUST_DESKTOP=true` allows clicks on controls that cannot be read, for a Linux desktop that holds nothing of value. The Docker sandbox sets it.
+
+### Changed
+- On macOS, Actilo reads up to 400 controls of a window, and deeper. Before, it stopped at 120.
+- On a Wayland desktop, or without xdotool and scrot, Actilo says what is missing and stops. Before, it could open its demo desktop and look as if it worked. Wayland support comes next.
+
 ## 0.3.0 (29 December 2026)
 
 ### Added

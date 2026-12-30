@@ -24,6 +24,8 @@ type X11Driver struct {
 	mu       sync.RWMutex
 	overlays []OverlayShape
 	heldKeys map[string]bool
+	tree     atspiReader
+	trust    bool // clicks on unread controls are fine here
 }
 
 // NewX11Driver creates an X11 desktop driver bound to the given DISPLAY (e.g. ":99").
@@ -60,7 +62,7 @@ func X11Available(display string) bool {
 func (x *X11Driver) Capabilities() Capabilities {
 	return Capabilities{
 		Name:          "x11",
-		Accessibility: false, // HUD & vision grid provide grounding; extensible via AT-SPI2
+		Accessibility: true,  // AT-SPI2, for the apps that support it
 		NativeOverlay: false, // Rendered through Actilo dashboard WebSocket overlay layer
 		MouseTakeover: true,
 	}
@@ -125,9 +127,18 @@ func (x *X11Driver) Context(ctx context.Context) (DesktopContext, error) {
 	}, nil
 }
 
-// Elements returns an empty slice when no AT-SPI2 bridge is attached.
-func (x *X11Driver) Elements(_ context.Context, _ bool) ([]Element, error) {
-	return nil, nil
+// Elements reads the controls of the window in front (AT-SPI2). Apps without
+// accessibility cannot be read: a click by position then needs approval, except
+// on a desktop that holds nothing of value (ACTILO_TRUST_DESKTOP=true, set by
+// the Docker sandbox).
+func (x *X11Driver) Elements(ctx context.Context, redactPasswords bool) ([]Element, error) {
+	nodes, err := x.tree.read(ctx)
+	w, h := x.screenSize(ctx)
+	els := atspiElements(nodes, w, h, redactPasswords)
+	if x.trust {
+		return els, nil
+	}
+	return els, err
 }
 
 // MoveMouse moves the X11 pointer smoothly or immediately based on speed.
@@ -258,7 +269,17 @@ func (x *X11Driver) OpenApp(ctx context.Context, target string) error {
 	}
 	cmd := exec.Command(program)
 	cmd.Env = append(os.Environ(), "DISPLAY="+x.display)
-	return cmd.Start()
+	return startAndForget(cmd)
+}
+
+// startAndForget starts a program that goes on by itself, and collects it when
+// it ends, so that no dead process stays behind.
+func startAndForget(cmd *exec.Cmd) error {
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	go func() { _ = cmd.Wait() }()
+	return nil
 }
 
 // x11Program resolves an open target to one program. Arguments are refused, as
@@ -279,7 +300,7 @@ func x11Program(target string) (string, error) {
 func (x *X11Driver) OpenURL(ctx context.Context, rawURL string) error {
 	cmd := exec.Command("xdg-open", rawURL)
 	cmd.Env = append(os.Environ(), "DISPLAY="+x.display)
-	return cmd.Start()
+	return startAndForget(cmd)
 }
 
 // CursorPosition queries current physical cursor position on X11.
@@ -371,6 +392,8 @@ func (x *X11Driver) screenSize(ctx context.Context) (int, int) {
 	return 1280, 720
 }
 
+// run runs a command. Its error names the program, not the arguments, because
+// the arguments can hold text the user typed.
 func (x *X11Driver) run(ctx context.Context, name string, args ...string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Env = append(os.Environ(), "DISPLAY="+x.display)
@@ -378,7 +401,11 @@ func (x *X11Driver) run(ctx context.Context, name string, args ...string) ([]byt
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
-		return nil, fmt.Errorf("%s %v: %w (%s)", name, args, err, strings.TrimSpace(stderr.String()))
+		msg := strings.TrimSpace(stderr.String())
+		if len(msg) > 200 {
+			msg = msg[:200]
+		}
+		return nil, fmt.Errorf("%s: %w (%s)", name, err, msg)
 	}
 	return stdout.Bytes(), nil
 }
