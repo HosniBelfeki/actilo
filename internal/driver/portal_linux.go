@@ -55,7 +55,12 @@ type portal struct {
 	stream  uint32
 	w, h    int   // size of the shared monitor, in the desktop's own units
 	err     error // final: the user said no, or ended the session
-	serial  int
+
+	clipboard bool          // the user allowed the clipboard too
+	offered   string        // what Actilo put on it
+	owner     bool          // it still holds that
+	taken     chan struct{} // an app read it
+	serial    int
 }
 
 // portalVersion returns the version of a portal interface, or an error when
@@ -218,6 +223,9 @@ func (p *portal) start() error {
 	if err := conn.AddMatchSignalContext(ctx, dbus.WithMatchObjectPath(session), dbus.WithMatchInterface(portalSession), dbus.WithMatchMember("Closed")); err != nil {
 		return fail(err)
 	}
+	if err := conn.AddMatchSignalContext(ctx, dbus.WithMatchObjectPath(portalPath), dbus.WithMatchInterface(portalClipboard)); err != nil {
+		return fail(err)
+	}
 
 	devices := map[string]dbus.Variant{"types": dbus.MakeVariant(uint32(deviceKeyboard | devicePointer))}
 	if version >= 2 {
@@ -233,6 +241,9 @@ func (p *portal) start() error {
 	if _, err := p.request(ctx, conn, portalCast+".SelectSources", map[string]dbus.Variant{"types": dbus.MakeVariant(uint32(1)), "multiple": dbus.MakeVariant(false)}, session); err != nil {
 		return fail(err)
 	}
+	// Not every desktop has it. Without it, typing works as far as the keyboard
+	// layout goes.
+	_ = conn.Object(portalName, portalPath).CallWithContext(ctx, portalClipboard+".RequestClipboard", 0, session, map[string]dbus.Variant{}).Err
 	res, err = p.request(ctx, conn, portalRemote+".Start", nil, session, "")
 	if err != nil {
 		return fail(err)
@@ -260,21 +271,29 @@ func (p *portal) start() error {
 		return fail(errPortalDenied)
 	}
 
+	clipboard, _ := res["clipboard_enabled"].Value().(bool)
+
 	p.mu.Lock()
 	p.session, p.stream, p.w, p.h = session, streams[0].Node, int(size.W), int(size.H)
+	p.clipboard, p.taken = clipboard, make(chan struct{}, 8)
 	p.mu.Unlock()
 	go p.watch(conn, session, closed)
 	return nil
 }
 
-// watch waits for the end of the session. The user ended it, so it stays
-// ended: the saved permission goes too, and the next start asks again.
+// watch answers apps that read the clipboard, and waits for the end of the
+// session. The user ended it, so it stays ended: the saved permission goes too,
+// and the next start asks again.
 func (p *portal) watch(conn *dbus.Conn, session dbus.ObjectPath, signals chan *dbus.Signal) {
 	defer conn.RemoveSignal(signals)
 	for {
 		select {
 		case <-conn.Context().Done():
 		case sig := <-signals:
+			if sig != nil && sig.Path == portalPath {
+				p.clipboardSignal(conn, session, sig)
+				continue
+			}
 			if sig != nil && (sig.Path != session || sig.Name != portalSession+".Closed") {
 				continue
 			}

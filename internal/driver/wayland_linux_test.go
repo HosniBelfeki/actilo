@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"image"
 	"image/png"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -38,6 +39,14 @@ type fakePortal struct {
 	shotFile string
 	fail     string // a notify method that fails
 	pipes    []*os.File
+	noClip   bool   // the user did not allow the clipboard
+	clip     string // what another app put on the clipboard, "" for nothing
+	deaf     bool   // the app in front does not paste
+	history  bool   // a clipboard history reads all new text
+	mine     bool   // Actilo owns the clipboard
+	serial   uint32
+	pasted   []string // what the app in front read
+	read     []string // what the clipboard history read
 }
 
 func (f *fakePortal) respond(sender dbus.Sender, opts map[string]dbus.Variant, wait time.Duration, code uint32, res map[string]dbus.Variant) (dbus.ObjectPath, *dbus.Error) {
@@ -81,9 +90,11 @@ func (f fakeRemote) Start(sender dbus.Sender, _ dbus.ObjectPath, _ string, opts 
 		Props map[string]dbus.Variant
 	}
 	return f.respond(sender, opts, f.think, f.answer, map[string]dbus.Variant{
-		"devices":       dbus.MakeVariant(f.devices),
-		"restore_token": dbus.MakeVariant(fmt.Sprintf("token-%d", f.starts)),
-		"streams":       dbus.MakeVariant([]stream{{42, map[string]dbus.Variant{"size": dbus.MakeVariant(struct{ W, H int32 }{1600, 900})}}}),
+		"devices": dbus.MakeVariant(f.devices),
+
+		"clipboard_enabled": dbus.MakeVariant(!f.noClip),
+		"restore_token":     dbus.MakeVariant(fmt.Sprintf("token-%d", f.starts)),
+		"streams":           dbus.MakeVariant([]stream{{42, map[string]dbus.Variant{"size": dbus.MakeVariant(struct{ W, H int32 }{1600, 900})}}}),
 	})
 }
 
@@ -109,8 +120,79 @@ func (f fakeRemote) NotifyPointerAxisDiscrete(_ dbus.ObjectPath, _ opts, axis ui
 	return f.note("wheel", axis, steps)
 }
 func (f fakeRemote) NotifyKeyboardKeysym(_ dbus.ObjectPath, _ opts, sym int32, state uint32) *dbus.Error {
+	f.mu.Lock()
+	paste := sym == 'v' && state == 1 && f.mine && !f.deaf
+	f.mu.Unlock()
+	if paste {
+		f.ask(1) // the app in front
+	}
 	return f.note("key", fmt.Sprintf("%#x", sym), state)
 }
+
+// ask lets an app read the clipboard. Odd serials are the app in front.
+func (f *fakePortal) ask(odd uint32) {
+	f.mu.Lock()
+	f.serial += 2
+	serial := f.serial | odd
+	session := f.session
+	f.mu.Unlock()
+	_ = f.conn.Emit(portalPath, portalClipboard+".SelectionTransfer", session, "text/plain;charset=utf-8", serial)
+}
+
+type fakeClipboard struct{ *fakePortal }
+
+func (f fakeClipboard) RequestClipboard(dbus.ObjectPath, opts) *dbus.Error { return nil }
+
+func (f fakeClipboard) SetSelection(dbus.ObjectPath, opts) *dbus.Error {
+	f.mu.Lock()
+	f.mine = true
+	history := f.history
+	f.mu.Unlock()
+	if history {
+		f.ask(0)
+	}
+	return nil
+}
+
+func (f fakeClipboard) SelectionRead(dbus.ObjectPath, string) (dbus.UnixFD, *dbus.Error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.clip == "" {
+		return 0, dbus.MakeFailedError(errors.New("nothing there"))
+	}
+	r, w, err := os.Pipe()
+	if err != nil {
+		return 0, dbus.MakeFailedError(err)
+	}
+	_, _ = w.WriteString(f.clip)
+	_ = w.Close()
+	f.pipes = append(f.pipes, r)
+	return dbus.UnixFD(r.Fd()), nil
+}
+
+func (f fakeClipboard) SelectionWrite(_ dbus.ObjectPath, serial uint32) (dbus.UnixFD, *dbus.Error) {
+	r, w, err := os.Pipe()
+	if err != nil {
+		return 0, dbus.MakeFailedError(err)
+	}
+	f.set(func() { f.pipes = append(f.pipes, w) })
+	go func() {
+		time.Sleep(20 * time.Millisecond) // until the other side has its copy
+		_ = w.Close()
+		b, _ := io.ReadAll(r)
+		_ = r.Close()
+		f.set(func() {
+			if serial%2 == 1 {
+				f.pasted = append(f.pasted, string(b))
+			} else {
+				f.read = append(f.read, string(b))
+			}
+		})
+	}()
+	return dbus.UnixFD(w.Fd()), nil
+}
+
+func (f fakeClipboard) SelectionWriteDone(dbus.ObjectPath, uint32, bool) *dbus.Error { return nil }
 
 type fakeCast struct{ *fakePortal }
 
@@ -180,7 +262,7 @@ func fakeWayland(t *testing.T) (*fakePortal, func() *WaylandDriver) {
 			}
 		})
 	})
-	for iface, v := range map[string]any{portalRemote: fakeRemote{f}, portalCast: fakeCast{f}, portalShot: fakeShot{f}, "org.freedesktop.DBus.Properties": fakeProps{}} {
+	for iface, v := range map[string]any{portalRemote: fakeRemote{f}, portalCast: fakeCast{f}, portalShot: fakeShot{f}, portalClipboard: fakeClipboard{f}, "org.freedesktop.DBus.Properties": fakeProps{}} {
 		if err := conn.Export(v, portalPath, iface); err != nil {
 			t.Fatal(err)
 		}
@@ -308,6 +390,7 @@ func TestWaylandStopsWhenTheUserEndsSharing(t *testing.T) {
 
 func TestWaylandInput(t *testing.T) {
 	f, start := fakeWayland(t)
+	f.set(func() { f.noClip = true })
 	d := start()
 	ctx := context.Background()
 	for _, c := range []struct {
@@ -338,6 +421,51 @@ func TestWaylandInput(t *testing.T) {
 	}
 	if _, err := d.CursorPosition(ctx); err == nil {
 		t.Error("claims to know where the user's pointer is")
+	}
+}
+
+func TestWaylandWritesWhatTheKeyboardLacks(t *testing.T) {
+	const ctrlV = "key 0xffe3 1 key 0x76 1 key 0x76 0 key 0xffe3 0"
+	for _, history := range []bool{false, true} {
+		t.Run(fmt.Sprintf("history %v", history), func(t *testing.T) {
+			f, start := fakeWayland(t)
+			f.set(func() { f.clip, f.history = "what the user copied", history })
+			d := start()
+			ctx := context.Background()
+			if err := d.TypeText(ctx, "ok\nمرحبا é €"); err != nil {
+				t.Fatal(err)
+			}
+			want := "key 0x6f 1 key 0x6f 0 key 0x6b 1 key 0x6b 0 key 0xff0d 1 key 0xff0d 0 " + ctrlV
+			if got := strings.Join(f.taken(), " "); got != want {
+				t.Errorf("keys:\ngot  %s\nwant %s", got, want)
+			}
+			// What the user had copied is back, and the app never saw it.
+			if err := d.PressKey(ctx, "ctrl+v", 1); err != nil {
+				t.Fatal(err)
+			}
+			both := []string{"مرحبا é €", "what the user copied"}
+			for end := time.Now().Add(3 * time.Second); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+				done := false
+				f.set(func() { done = len(f.pasted) >= len(both) })
+				if done {
+					break
+				}
+			}
+			f.set(func() {
+				if !reflect.DeepEqual(f.pasted, both) {
+					t.Errorf("pasted %q, want %q", f.pasted, both)
+				}
+			})
+		})
+	}
+}
+
+func TestWaylandSaysWhenNothingWasPasted(t *testing.T) {
+	f, start := fakeWayland(t)
+	f.set(func() { f.deaf, f.history = true, true })
+	err := start().TypeText(context.Background(), "sécret")
+	if err == nil || strings.Contains(err.Error(), "sécret") {
+		t.Errorf("error = %v", err)
 	}
 }
 

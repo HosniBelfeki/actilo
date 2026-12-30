@@ -339,7 +339,32 @@ func (d *WaylandDriver) TypeText(ctx context.Context, text string) error {
 	if err := d.portal.open(ctx); err != nil {
 		return err
 	}
-	for _, r := range strings.ReplaceAll(text, "\r\n", "\n") {
+	d.portal.mu.Lock()
+	clipboard := d.portal.clipboard
+	d.portal.mu.Unlock()
+	for i, line := range strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n") {
+		if i > 0 {
+			if err := d.typeKeys(ctx, "\n"); err != nil {
+				return err
+			}
+		}
+		// GNOME has no keys for characters outside the keyboard layout, and does
+		// not say so. Such a line goes through the clipboard.
+		var err error
+		if clipboard && strings.ContainsFunc(line, func(r rune) bool { return r > 0x7e }) {
+			err = d.portal.paste(ctx, line, func() error { return d.tap(ctx, []int32{keysymControl, 'v'}) })
+		} else {
+			err = d.typeKeys(ctx, line)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (d *WaylandDriver) typeKeys(ctx context.Context, text string) error {
+	for _, r := range text {
 		sym := runeKeysym(r)
 		if sym == 0 {
 			continue
