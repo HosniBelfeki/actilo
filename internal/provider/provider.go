@@ -133,7 +133,11 @@ func FormatObservation(in TurnInput) string {
 			if el.Value != "" {
 				val = fmt.Sprintf(" value=%q", el.Value)
 			}
-			b += fmt.Sprintf("[%d] %s %q%s center=(%d,%d)\n", el.ID, el.Role, el.Label, val, el.X, el.Y)
+			at := fmt.Sprintf("center=(%d,%d)", el.X, el.Y)
+			if el.NoPosition {
+				at = "(position unknown, use click_element)"
+			}
+			b += fmt.Sprintf("[%d] %s %q%s %s\n", el.ID, el.Role, el.Label, val, at)
 		}
 		b += "[[/UNTRUSTED_SCREEN_DATA]]\n"
 	}

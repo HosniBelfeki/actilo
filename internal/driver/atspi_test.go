@@ -1,6 +1,9 @@
 package driver
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestAtspiElements(t *testing.T) {
 	els := atspiElements([]atspiNode{
@@ -20,5 +23,16 @@ func TestAtspiElements(t *testing.T) {
 	}
 	if got := atspiElements([]atspiNode{{W: 1, H: 1}}, 0, 0, true); got != nil {
 		t.Errorf("elements on a screen without a size: %+v", got)
+	}
+}
+
+func TestAtspiAction(t *testing.T) {
+	for names, want := range map[string]int{
+		"click": 0, "Press": 0, "focus,press": 1, "showContextMenu,doDefault": 1, "Activate,click": 1,
+		"": -1, "delete row": -1, "showContextMenu": -1,
+	} {
+		if got := atspiAction(strings.Split(names, ",")); got != want {
+			t.Errorf("atspiAction(%q) = %d, want %d", names, got, want)
+		}
 	}
 }

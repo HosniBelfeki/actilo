@@ -39,3 +39,23 @@ func TestMockDriverInteractiveStateAndRedaction(t *testing.T) {
 		t.Fatalf("Capture() unexpected: err=%v bounds=%v", err, img.Bounds())
 	}
 }
+
+func TestSameControl(t *testing.T) {
+	a := Element{Role: "button", Label: "Delete", ref: ":1.2/a"}
+	b := Element{Role: "button", Label: "Delete", ref: ":1.2/b"}
+	if same, known := a.SameControl(b); same || !known {
+		t.Error("two buttons with one name were taken for the same")
+	}
+	if same, _ := a.SameControl(a); !same {
+		t.Error("a control is not the same as itself")
+	}
+	if _, known := a.SameControl(Element{Role: "button", Label: "Delete"}); known {
+		t.Error("claims to know a control without a name")
+	}
+}
+
+func TestClickElementNeedsAPlace(t *testing.T) {
+	if err := ClickElement(context.Background(), NewMockDriver(), Element{ID: 1, NoPosition: true}, 0, 0); err == nil {
+		t.Error("clicked at an unknown position")
+	}
+}

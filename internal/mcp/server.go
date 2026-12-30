@@ -372,7 +372,7 @@ func (s *Server) execDirect(ctx context.Context, cmd dsl.Command, elems []driver
 		for _, el := range elems {
 			if el.ID == cmd.ElementID {
 				px, py := screen.MapNormalized(el.X, el.Y, w, h)
-				return s.drv.Click(ctx, px, py, "left", 1)
+				return driver.ClickElement(ctx, s.drv, el, px, py)
 			}
 		}
 		return fmt.Errorf("element %d not found", cmd.ElementID)

@@ -32,6 +32,17 @@ func (s *Server) sameControl(id int, now []driver.Element) (int, error) {
 	if !ok {
 		return id, nil // the agent never saw a list; the id is checked when it runs
 	}
+	gone := fmt.Errorf("control %d (%s %q) is no longer in the window; nothing was run. List the controls again", id, shown.Role, shown.Label)
+	// Some drivers name controls for good, which beats looking for a likeness.
+	for i, el := range now {
+		same, known := shown.SameControl(el)
+		if same {
+			return el.ID, nil
+		}
+		if known && i == len(now)-1 {
+			return 0, gone
+		}
+	}
 	if cur, ok := byID(now, id); ok && cur.Role == shown.Role && cur.Label == shown.Label {
 		return id, nil
 	}
@@ -46,7 +57,7 @@ func (s *Server) sameControl(id int, now []driver.Element) (int, error) {
 		}
 	}
 	if best == 0 {
-		return 0, fmt.Errorf("control %d (%s %q) is no longer in the window; nothing was run. List the controls again", id, shown.Role, shown.Label)
+		return 0, gone
 	}
 	return best, nil
 }

@@ -3,13 +3,11 @@
 package driver
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
-	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -18,11 +16,52 @@ import (
 
 // fakeNode stands for one accessible object of an app.
 type fakeNode struct {
+	mu               sync.Mutex
 	role, name, text string
 	states           uint64
 	box              [4]int32
 	kids             []atspiRef
 	hang, noBox      bool
+	actions          []string
+	did              string // what was done to it
+}
+
+// set changes the node while its app is running.
+func (n *fakeNode) set(change func()) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	change()
+}
+
+// done returns what was done to the node, and forgets it.
+func (n *fakeNode) done() string {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	did := n.did
+	n.did = ""
+	return did
+}
+
+func (n *fakeNode) GrabFocus() (bool, *dbus.Error) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.did = "focus"
+	return true, nil
+}
+
+func (n *fakeNode) GetActions() ([]struct{ Name, Description, Keys string }, *dbus.Error) {
+	out := []struct{ Name, Description, Keys string }{}
+	for _, name := range n.actions {
+		out = append(out, struct{ Name, Description, Keys string }{Name: name})
+	}
+	return out, nil
+}
+
+func (n *fakeNode) DoAction(i int32) (bool, *dbus.Error) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.did = fmt.Sprint("action ", i)
+	return true, nil
 }
 
 func (n *fakeNode) GetRoleName() (string, *dbus.Error) {
@@ -37,9 +76,13 @@ func (n *fakeNode) GetState() ([]uint32, *dbus.Error) {
 }
 func (n *fakeNode) GetText(_, _ int32) (string, *dbus.Error) { return n.text, nil }
 func (n *fakeNode) Get(_, _ string) (dbus.Variant, *dbus.Error) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
 	return dbus.MakeVariant(n.name), nil
 }
 func (n *fakeNode) GetExtents(uint32) (struct{ X, Y, W, H int32 }, *dbus.Error) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
 	b := struct{ X, Y, W, H int32 }{n.box[0], n.box[1], n.box[2], n.box[3]}
 	if n.noBox {
 		return b, dbus.MakeFailedError(errors.New("no position"))
@@ -56,24 +99,8 @@ const (
 // first node is the window.
 func fakeDesktop(t *testing.T, nodes ...*fakeNode) *atspiReader {
 	t.Helper()
-	bin, err := exec.LookPath("dbus-daemon")
-	if err != nil {
-		t.Skip("dbus-daemon is not installed")
-	}
-	daemon := exec.Command(bin, "--session", "--nofork", "--print-address")
-	out, err := daemon.StdoutPipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := daemon.Start(); err != nil {
-		t.Skip("dbus-daemon does not start: ", err)
-	}
-	t.Cleanup(func() { _ = daemon.Process.Kill(); _ = daemon.Wait() })
-	addr, err := bufio.NewReader(out).ReadString('\n')
-	if err != nil {
-		t.Skip("dbus-daemon gave no address: ", err)
-	}
-	app, err := dbus.Connect(strings.TrimSpace(addr))
+	addr := privateBus(t)
+	app, err := dbus.Connect(addr)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +109,7 @@ func fakeDesktop(t *testing.T, nodes ...*fakeNode) *atspiReader {
 		t.Fatal(err)
 	}
 	export := func(p dbus.ObjectPath, n *fakeNode) {
-		for _, iface := range []string{atspiAccessible, "org.a11y.atspi.Component", "org.a11y.atspi.Text", "org.freedesktop.DBus.Properties"} {
+		for _, iface := range []string{atspiAccessible, "org.a11y.atspi.Component", "org.a11y.atspi.Text", "org.a11y.atspi.Action", "org.freedesktop.DBus.Properties"} {
 			if err := app.Export(n, p, iface); err != nil {
 				t.Fatal(err)
 			}
@@ -101,7 +128,7 @@ func fakeDesktop(t *testing.T, nodes ...*fakeNode) *atspiReader {
 	export("/app", &fakeNode{role: "application", kids: []atspiRef{{me, path(0)}}})
 	export(atspiRoot, &fakeNode{role: "desktop frame", kids: []atspiRef{{me, "/app"}}})
 
-	client, err := dbus.Connect(strings.TrimSpace(addr))
+	client, err := dbus.Connect(addr)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,6 +147,12 @@ func TestAtspiReadsTheWindowInFront(t *testing.T) {
 	got, err := r.read(context.Background())
 	if err != nil {
 		t.Fatal(err)
+	}
+	for i := range got {
+		if got[i].Ref == "" {
+			t.Errorf("no name for %+v", got[i])
+		}
+		got[i].Ref = ""
 	}
 	want := []atspiNode{
 		{Role: "entry", Name: "To", Value: "someone", X: 100, Y: 100, W: 200, H: 30},
@@ -180,6 +213,17 @@ func TestAtspiLive(t *testing.T) {
 		t.Logf("%d controls in %s, error: %v", len(nodes), time.Since(start).Round(time.Millisecond), err)
 		for _, n := range nodes {
 			t.Logf("  %+v", n)
+		}
+	}
+	name := os.Getenv("ACTILO_TEST_CLICK")
+	if name == "" {
+		return
+	}
+	win, err := r.readWindow(context.Background())
+	t.Logf("window %q, box %v, error: %v", win.Title, win.Box, err)
+	for _, el := range atspiUnplaced(win.Nodes, true) {
+		if el.Label == name {
+			t.Logf("click on %q: %v", name, r.press(context.Background(), el))
 		}
 	}
 }
