@@ -90,7 +90,7 @@ https://github.com/user-attachments/assets/a0566fb4-286e-46f7-91e4-3c19027297ef
 Actilo sees your screen, understands what you ask, and acts: it clicks, types and scrolls while you watch. The model writes one short command per line, and each line runs as soon as it arrives, so the first action starts while the model is still writing. Speak or type a new note at any time to steer. Move the mouse or press Esc twice and it stops.
 
 - **Tiny and self-contained.** A 5 MB Windows installer, an 11 MB macOS app and a 4 MB Linux package. One Go binary, with no Python, Node or Electron runtime on the machine that runs it.
-- **Windows, macOS and Linux.** Native drivers for Windows (UI Automation) and macOS, X11 on Linux, and a Docker sandbox to try it safely.
+- **Windows, macOS and Linux.** Native drivers for Windows (UI Automation) and macOS, Wayland (preview) and X11 on Linux, and a Docker sandbox to try it safely.
 - **Talk to it.** Spoken replies with an on-device voice that runs on your CPU, and any speech-to-text server for the microphone.
 - **Live conversation.** Talk with Actilo and interrupt it while it works. See [Voice](#voice).
 - **Any model.** OpenAI, Anthropic, Google Gemini, OpenRouter, Vercel AI Gateway, Ollama on your own machine, or the offline demo model.
@@ -165,7 +165,7 @@ flowchart LR
     S["Screen: JPEG on a 0..1000 grid<br/>window title, accessibility tree"] --> P
     P -->|each line as it arrives| G["Mode check + safety gate"]
     D["Decision lane<br/>(can only add approvals)"] --> G
-    G -->|allowed| E["Driver: Windows, macOS, X11, sandbox"]
+    G -->|allowed| E["Driver: Windows, macOS, Wayland, X11, sandbox"]
     G -->|risky| A["Your approval"] --> E
     E -->|screen settles| S
     U -.->|Esc Esc, mouse move| E
@@ -225,7 +225,7 @@ Actilo assumes the screen may try to trick the model. The checks run in code:
 - **Keys stay with their vendor.** A provider only reads its own key variable, so an OpenAI key is never sent to another vendor.
 - **HUD protection.** The local API refuses cross-site browser requests, and `ACTILO_API_TOKEN` adds a token. Docker publishes the HUD on loopback only.
 - **Redaction.** Traces and logs have secrets removed before they reach disk.
-- **Takeover.** Esc twice, the Stop button, or moving the mouse stops the run and releases held keys.
+- **Takeover.** Esc twice, the Stop button, or moving the mouse stops the run and releases held keys. A Wayland desktop does not tell apps where the mouse is, so there you use the Stop button or end the screen sharing.
 
 Details: [docs/SAFETY.md](docs/SAFETY.md). Report vulnerabilities privately: [SECURITY.md](SECURITY.md).
 
@@ -236,7 +236,7 @@ Actilo is the open, local alternative to the computer-use agents that the big AI
 | | **Actilo** | OpenAI Skydive | Perplexity Personal Computer | Claude computer use (Anthropic) | Gemini computer use (Google) | Freefall |
 | --- | --- | --- | --- | --- | --- | --- |
 | What it is | Voice and screen agent for your desktop | Agent inside the ChatGPT desktop app | Agent inside the Perplexity app | Tool in the Claude API: your app runs the actions | Tool in the Gemini API: your app runs the actions | Voice and screen agent |
-| Platforms | Windows 10 and 11; macOS 13 or later (preview); Linux (X11) and a Docker sandbox | macOS 26 or later; Windows 10 (2004) or later | macOS 15 or later; Windows 10 and 11 | Any environment you build | Any environment you build | macOS 14 or later; Windows and Linux in preview |
+| Platforms | Windows 10 and 11; macOS 13 or later (preview); Linux (Wayland in preview, X11) and a Docker sandbox | macOS 26 or later; Windows 10 (2004) or later | macOS 15 or later; Windows 10 and 11 | Any environment you build | Any environment you build | macOS 14 or later; Windows and Linux in preview |
 | Models | OpenAI, Anthropic, Gemini, OpenRouter, Vercel AI Gateway, Ollama (local) | OpenAI | Perplexity's choice; local models on Apple silicon | Claude | Gemini | OpenAI, Anthropic, Gemini, OpenRouter, DeepSeek, local |
 | Download size | 5.3 MB Windows, 11.1 MB macOS, 3.9 MB Linux | Part of the ChatGPT app | Part of the Perplexity app | API, nothing to install | API, nothing to install | 30.9 MB Windows, 146.7 MB macOS, 77.6 MB Linux (includes on-device speech models) |
 | Source code | Open, MIT | Closed | Closed | Closed (API) | Closed (API) | Open, MIT |
@@ -351,7 +351,7 @@ internal/egress   Host allowlist for model traffic
 internal/redact   Secret redaction for traces and logs
 internal/routine  Saved, replayable step lists
 internal/readiness  doctor checks
-internal/driver   Windows (UIA), macOS, X11 and sandbox drivers
+internal/driver   Windows (UIA), macOS, Wayland, X11 and sandbox drivers
 internal/hud      Dashboard, REST, SSE and WebSocket API (serves the UI)
 internal/desktop  Windows pill and Lens layer (WebView2, acrylic, click-through)
 ui                TypeScript source of the pill, Lens and dashboard
@@ -370,13 +370,13 @@ brand             Logo, icons and brand guide
 - Zoom into a part of the screen, more than one monitor, and window switching.
 - A public computer-use benchmark (such as OSWorld) with several models, with the method, traces and results published here.
 - A native macOS pill and global hotkeys on macOS.
-- Wayland support on Linux.
+- The native pill and global hotkeys on Linux, and Wayland out of preview.
 
 Ideas and votes are welcome in [issues](https://github.com/HosniBelfeki/actilo/issues).
 
 ## Contributing
 
-Pull requests are welcome: drivers (a native macOS pill, Wayland), providers, safety rules, instant shortcuts in more languages, and SDK improvements. Start with [CONTRIBUTING.md](CONTRIBUTING.md).
+Pull requests are welcome: drivers (a native pill on macOS and Linux), providers, safety rules, instant shortcuts in more languages, and SDK improvements. Start with [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 

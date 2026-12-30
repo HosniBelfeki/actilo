@@ -1,6 +1,6 @@
 # Contributing to Actilo
 
-Thank you for helping. Good first areas: drivers (macOS, Wayland), providers, safety rules, instant shortcuts in more languages, and the SDKs.
+Thank you for helping. Good first areas: drivers (macOS, Linux), providers, safety rules, instant shortcuts in more languages, and the SDKs.
 
 ## Set up
 
