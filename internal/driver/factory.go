@@ -1,11 +1,27 @@
 package driver
 
 import (
+	"errors"
 	"fmt"
+	"os"
 	"runtime"
+	"strings"
 
 	"github.com/HosniBelfeki/actilo/pkg/config"
 )
+
+// linuxDesktop refuses a real Linux desktop that Actilo cannot use, and says
+// why. The demo desktop would look as if Actilo worked. Without any desktop, as
+// on a server, there is nothing to refuse.
+func linuxDesktop(env func(string) string, x11Tools bool) error {
+	if env("WAYLAND_DISPLAY") != "" || strings.EqualFold(env("XDG_SESSION_TYPE"), "wayland") {
+		return errors.New("this is a Wayland session, and Actilo cannot control Wayland desktops yet. Log in to an X11 (Xorg) session if your system has one, or use --driver mock for the demo")
+	}
+	if (env("DISPLAY") != "" || env("ACTILO_DISPLAY") != "") && !x11Tools {
+		return errors.New("Actilo needs xdotool and scrot on this desktop. Install them, for example with: sudo apt install xdotool scrot xclip")
+	}
+	return nil
+}
 
 // NewDriver instantiates the requested desktop driver or auto-detects
 // Windows, macOS or X11, and falls back to the mock desktop.
@@ -34,6 +50,11 @@ func NewDriver(cfg config.Config) (DesktopDriver, error) {
 		}
 		if MacAvailable() {
 			return NewMacDriver(), nil
+		}
+		if runtime.GOOS == "linux" {
+			if err := linuxDesktop(os.Getenv, X11Available(cfg.Display)); err != nil {
+				return nil, err
+			}
 		}
 		if X11Available(cfg.Display) {
 			return newX11(cfg), nil
