@@ -69,9 +69,15 @@ nfpms:
     formats: [deb, rpm]
     bindir: /usr/bin
     recommends: [xdotool, scrot, xclip]
+    # Pictures of a Wayland desktop come through GStreamer.
+    overrides:
+      deb:
+        recommends: [xdotool, scrot, xclip, gstreamer1.0-tools, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, gstreamer1.0-pipewire]
+      rpm:
+        recommends: [xdotool, scrot, xclip, gstreamer1, gstreamer1-plugins-base, gstreamer1-plugins-good, pipewire-gstreamer]
     contents:
       - src: packaging/linux/actilo.desktop
-        dst: /usr/share/applications/actilo.desktop
+        dst: /usr/share/applications/io.github.actilo.desktop
       - src: packaging/icons/actilo-512.png
         dst: /usr/share/icons/hicolor/512x512/apps/actilo.png
       - src: packaging/icons/actilo-256.png
