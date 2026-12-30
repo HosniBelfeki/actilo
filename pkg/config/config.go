@@ -33,6 +33,7 @@ type DriverKind string
 
 const (
 	DriverAuto    DriverKind = "auto"
+	DriverWayland DriverKind = "wayland"
 	DriverX11     DriverKind = "x11"
 	DriverWindows DriverKind = "windows"
 	DriverMacOS   DriverKind = "macos"

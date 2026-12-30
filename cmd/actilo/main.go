@@ -111,7 +111,7 @@ func loadWithFlags(args []string) (config.Config, *flag.FlagSet, []string, error
 	cfgPath := fs.String("config", config.DefaultConfigPath(), "path to config JSON")
 	provFlag := fs.String("provider", "", "provider: mock|vercel|openai|gemini|gemini-live|anthropic|openrouter|ollama")
 	modelFlag := fs.String("model", "", "model name override")
-	drvFlag := fs.String("driver", "", "driver: auto|x11|mock")
+	drvFlag := fs.String("driver", "", "driver: auto|windows|macos|wayland|x11|mock")
 	listenFlag := fs.String("listen", "", "HUD HTTP/WS listen address (default 127.0.0.1:8080)")
 	traceFlag := fs.String("trace-dir", "", "directory to write JSONL session traces")
 	modeFlag := fs.String("mode", "", "mode: drive|background|guide|dry-run")
