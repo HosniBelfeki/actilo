@@ -27,7 +27,7 @@ func NewDriver(cfg config.Config) (DesktopDriver, error) {
 		if !X11Available(cfg.Display) {
 			return nil, fmt.Errorf("x11 driver requested for display %q, but xdotool or scrot/import is unavailable", cfg.Display)
 		}
-		return NewX11Driver(cfg.Display), nil
+		return newX11(cfg), nil
 	case config.DriverAuto, "":
 		if runtime.GOOS == "windows" {
 			return NewWindowsDriver(), nil
@@ -36,10 +36,16 @@ func NewDriver(cfg config.Config) (DesktopDriver, error) {
 			return NewMacDriver(), nil
 		}
 		if X11Available(cfg.Display) {
-			return NewX11Driver(cfg.Display), nil
+			return newX11(cfg), nil
 		}
 		return NewMockDriver(), nil
 	default:
 		return nil, fmt.Errorf("unknown driver %q", cfg.Driver)
 	}
+}
+
+func newX11(cfg config.Config) *X11Driver {
+	x := NewX11Driver(cfg.Display)
+	x.trust = cfg.TrustDesktop
+	return x
 }

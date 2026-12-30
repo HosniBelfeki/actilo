@@ -24,6 +24,8 @@ type X11Driver struct {
 	mu       sync.RWMutex
 	overlays []OverlayShape
 	heldKeys map[string]bool
+	tree     atspiReader
+	trust    bool // clicks on unread controls are fine here
 }
 
 // NewX11Driver creates an X11 desktop driver bound to the given DISPLAY (e.g. ":99").
@@ -60,7 +62,7 @@ func X11Available(display string) bool {
 func (x *X11Driver) Capabilities() Capabilities {
 	return Capabilities{
 		Name:          "x11",
-		Accessibility: false, // HUD & vision grid provide grounding; extensible via AT-SPI2
+		Accessibility: true,  // AT-SPI2, for the apps that support it
 		NativeOverlay: false, // Rendered through Actilo dashboard WebSocket overlay layer
 		MouseTakeover: true,
 	}
@@ -125,9 +127,18 @@ func (x *X11Driver) Context(ctx context.Context) (DesktopContext, error) {
 	}, nil
 }
 
-// Elements returns an empty slice when no AT-SPI2 bridge is attached.
-func (x *X11Driver) Elements(_ context.Context, _ bool) ([]Element, error) {
-	return nil, nil
+// Elements reads the controls of the window in front (AT-SPI2). Apps without
+// accessibility cannot be read: a click by position then needs approval, except
+// on a desktop that holds nothing of value (ACTILO_TRUST_DESKTOP=true, set by
+// the Docker sandbox).
+func (x *X11Driver) Elements(ctx context.Context, redactPasswords bool) ([]Element, error) {
+	nodes, err := x.tree.read(ctx)
+	w, h := x.screenSize(ctx)
+	els := atspiElements(nodes, w, h, redactPasswords)
+	if x.trust {
+		return els, nil
+	}
+	return els, err
 }
 
 // MoveMouse moves the X11 pointer smoothly or immediately based on speed.

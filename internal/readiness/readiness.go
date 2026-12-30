@@ -145,6 +145,12 @@ func Run(ctx context.Context, cfg config.Config, opt Options) Report {
 		}
 	}
 
+	if cfg.TrustDesktop && r.Driver == "x11" {
+		add(Check{ID: "trust_desktop", Severity: Warn,
+			Message: "ACTILO_TRUST_DESKTOP is on: clicks on controls that Actilo cannot read go through without approval.",
+			Fix:     "Keep it for a sandbox. On your own computer, remove ACTILO_TRUST_DESKTOP."})
+	}
+
 	// Trace folder.
 	if cfg.TraceDir != "" {
 		if err := writable(cfg.TraceDir); err != nil {

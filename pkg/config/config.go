@@ -58,6 +58,7 @@ type Config struct {
 	SettleTimeout      time.Duration `json:"settle_timeout"`
 	ConfirmTimeout     time.Duration `json:"confirm_timeout"`
 	ConfirmAllActions  bool          `json:"confirm_all_actions"`
+	TrustDesktop       bool          `json:"trust_desktop"` // Linux: allow clicks on controls that could not be read; only for a sandbox
 	MouseTakeoverPx    int           `json:"mouse_takeover_px"`
 	Presence           bool          `json:"presence"` // show who controls the screen while an MCP client does
 	TraceDir           string        `json:"trace_dir"`
@@ -375,6 +376,9 @@ func applyEnv(cfg *Config) {
 	}
 	if v := strings.TrimSpace(os.Getenv("ACTILO_PRESENCE")); v != "" {
 		cfg.Presence = parseBool(v, cfg.Presence)
+	}
+	if v := strings.TrimSpace(os.Getenv("ACTILO_TRUST_DESKTOP")); v != "" {
+		cfg.TrustDesktop = parseBool(v, cfg.TrustDesktop)
 	}
 	if v := strings.TrimSpace(os.Getenv("ACTILO_CONFIRM_ALL")); v != "" {
 		cfg.ConfirmAllActions = parseBool(v, cfg.ConfirmAllActions)
