@@ -96,7 +96,7 @@ func (a *atspiReader) title(ctx context.Context) string {
 	if err != nil {
 		return ""
 	}
-	if win, ok := w.activeWindow(); ok {
+	if win, _, ok := w.activeWindow(); ok {
 		return w.name(win)
 	}
 	return ""
@@ -110,10 +110,11 @@ func (a *atspiReader) readWindow(ctx context.Context) (atspiWindow, error) {
 	if err != nil {
 		return out, ErrControlsUnread
 	}
-	win, ok := w.activeWindow()
+	win, shell, ok := w.activeWindow()
 	if !ok {
 		return out, ErrControlsUnread
 	}
+	w.partial = shell // an app without accessibility may be behind it
 	out.Title = w.name(win)
 	if box, err := w.extents(win); err == nil {
 		out.Box = box
@@ -231,12 +232,19 @@ func has(states uint64, bit uint) bool { return states&(1<<bit) != 0 }
 
 // activeWindow finds the window that has the keyboard, over all apps. An app
 // that hangs must not hold up the others, so each is asked on its own.
-func (w *atspiWalk) activeWindow() (atspiRef, bool) {
+//
+// The panel and the overview of GNOME are a window too, which can say that it
+// is active. It only counts, with shell true, when no app says so.
+func (w *atspiWalk) activeWindow() (win atspiRef, shell, ok bool) {
 	apps, err := w.children(atspiRef{"org.a11y.atspi.Registry", atspiRoot})
 	if err != nil {
-		return atspiRef{}, false
+		return atspiRef{}, false, false
 	}
-	found := make(chan atspiRef, len(apps)*4+1)
+	type claim struct {
+		win   atspiRef
+		shell bool
+	}
+	claims := make(chan claim, len(apps)*4+1)
 	var wg sync.WaitGroup
 	for _, app := range apps {
 		wg.Add(1)
@@ -246,28 +254,38 @@ func (w *atspiWalk) activeWindow() (atspiRef, bool) {
 			for _, win := range wins {
 				if s := w.states(win); has(s, stateActive) && has(s, stateShowing) {
 					select {
-					case found <- win:
+					case claims <- claim{win, w.name(app) == "gnome-shell"}:
 					default:
 					}
 				}
 			}
 		}()
 	}
-	go func() { wg.Wait(); close(found) }()
-	win, ok := <-found
-	if !ok {
-		return atspiRef{}, false
-	}
-	// Two apps that both claim the front would make the list a guess.
-	select {
-	case other, more := <-found:
-		if more && other != win {
-			return atspiRef{}, false
+	go func() { wg.Wait(); close(claims) }()
+
+	var late <-chan time.Time // how long to wait for others after the first
+	for {
+		select {
+		case c, more := <-claims:
+			switch {
+			case !more:
+				return win, shell, ok
+			case !ok || shell && !c.shell:
+				win, shell, ok = c.win, c.shell, true
+				late = time.After(60 * time.Millisecond)
+				if shell {
+					late = time.After(300 * time.Millisecond)
+				}
+			case !c.shell && c.win != win:
+				// Two apps that both claim the front would make the list a guess.
+				return atspiRef{}, false, false
+			}
+		case <-late:
+			return win, shell, ok
+		case <-w.ctx.Done():
+			return win, shell, ok
 		}
-	case <-time.After(60 * time.Millisecond):
-	case <-w.ctx.Done():
 	}
-	return win, true
 }
 
 // visit reads one node and then its children, side by side. Parts that are not

@@ -17,6 +17,7 @@ import (
 // fakeNode stands for one accessible object of an app.
 type fakeNode struct {
 	mu               sync.Mutex
+	app              string // which app it belongs to
 	role, name, text string
 	states           uint64
 	box              [4]int32
@@ -96,7 +97,7 @@ const (
 )
 
 // fakeDesktop runs a private bus with the registry and one app on it. The
-// first node is the window.
+// first node of each app is its window.
 func fakeDesktop(t *testing.T, nodes ...*fakeNode) *atspiReader {
 	t.Helper()
 	addr := privateBus(t)
@@ -117,16 +118,22 @@ func fakeDesktop(t *testing.T, nodes ...*fakeNode) *atspiReader {
 	}
 	me := app.Names()[0]
 	path := func(i int) dbus.ObjectPath { return dbus.ObjectPath(fmt.Sprintf("/n%d", i)) }
-	for i := range nodes {
-		if i > 0 {
-			nodes[0].kids = append(nodes[0].kids, atspiRef{me, path(i)})
+	windows := map[string]*fakeNode{}
+	desk := &fakeNode{role: "desktop frame"}
+	for i, n := range nodes {
+		if win := windows[n.app]; win != nil {
+			win.kids = append(win.kids, atspiRef{me, path(i)})
+			continue
 		}
+		windows[n.app] = n
+		root := dbus.ObjectPath(fmt.Sprintf("/app%d", i))
+		export(root, &fakeNode{role: "application", name: n.app, kids: []atspiRef{{me, path(i)}}})
+		desk.kids = append(desk.kids, atspiRef{me, root})
 	}
 	for i, n := range nodes {
 		export(path(i), n)
 	}
-	export("/app", &fakeNode{role: "application", kids: []atspiRef{{me, path(0)}}})
-	export(atspiRoot, &fakeNode{role: "desktop frame", kids: []atspiRef{{me, "/app"}}})
+	export(atspiRoot, desk)
 
 	client, err := dbus.Connect(addr)
 	if err != nil {
@@ -198,6 +205,36 @@ func TestAtspiSaysWhenItCouldNotRead(t *testing.T) {
 				t.Errorf("took %s", d)
 			}
 		})
+	}
+}
+
+// The panel of GNOME can say that it is active while an app has the keyboard.
+func TestAtspiPrefersTheAppOverThePanel(t *testing.T) {
+	panel := []*fakeNode{
+		{app: "gnome-shell", role: "window", states: front},
+		{app: "gnome-shell", role: "toggle button", name: "Activities", states: showing, box: [4]int32{0, 0, 60, 30}},
+	}
+	app := []*fakeNode{
+		{app: "mail", role: "frame", name: "Mail", states: front},
+		{app: "mail", role: "push button", name: "Send", states: showing, box: [4]int32{10, 50, 60, 30}},
+	}
+	for range 5 {
+		got, err := fakeDesktop(t, append(panel[:2:2], app...)...).readWindow(context.Background())
+		if err != nil || got.Title != "Mail" || len(got.Nodes) != 1 || got.Nodes[0].Name != "Send" {
+			t.Errorf("window = %+v, %v", got, err)
+		}
+		for _, n := range append(panel[:2:2], app...) {
+			n.kids = nil
+		}
+	}
+	// Without another app the panel is read, but an app may be under it.
+	got, err := fakeDesktop(t, panel...).readWindow(context.Background())
+	if !errors.Is(err, ErrControlsPartial) || len(got.Nodes) != 1 {
+		t.Errorf("panel = %+v, %v", got, err)
+	}
+	other := &fakeNode{app: "chat", role: "frame", name: "Chat", states: front}
+	if _, err := fakeDesktop(t, app[0], other).readWindow(context.Background()); !errors.Is(err, ErrControlsUnread) {
+		t.Errorf("two windows in front: %v", err)
 	}
 }
 
