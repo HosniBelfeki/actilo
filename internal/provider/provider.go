@@ -83,7 +83,7 @@ Output ONLY Actilo DSL commands, one per line, so each line executes immediately
 - doubleclick X,Y
 - rightclick X,Y
 - move X,Y [fast|balanced|deliberate]
-- drag X1,Y1 X2,Y2
+- drag X1,Y1 X2,Y2 [X3,Y3 ...]     (more points: one stroke through all of them, to draw)
 - scroll [X,Y] up|down|left|right [N]
 - type TEXT
 - press KEY_OR_CHORD [N]            (e.g. ctrl+l, Return, Escape, alt+Tab)

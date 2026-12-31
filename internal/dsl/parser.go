@@ -72,6 +72,7 @@ type Command struct {
 	OverlayID string `json:"overlay_id,omitempty"`
 	Sensitive bool   `json:"sensitive,omitempty"`
 
+	More    [][2]int `json:"more,omitempty"`    // drag: the points after the second one
 	Options []string `json:"options,omitempty"` // ask: answers to pick from
 	Path    string   `json:"path,omitempty"`    // read, write: the file
 }
@@ -326,6 +327,9 @@ func parseMove(cmd Command, rest string) (Command, error) {
 	return cmd, nil
 }
 
+// maxStroke is how many points one drag can go through.
+const maxStroke = 200
+
 func parseDrag(cmd Command, rest string) (Command, error) {
 	fields := strings.Fields(rest)
 	if len(fields) < 2 {
@@ -338,6 +342,16 @@ func parseDrag(cmd Command, rest string) (Command, error) {
 	}
 	cmd.X, cmd.Y, cmd.X2, cmd.Y2 = x1, y1, x2, y2
 	cmd.Button = "left"
+	if len(fields) > maxStroke {
+		return cmd, fmt.Errorf("drag takes at most %d points", maxStroke)
+	}
+	for _, f := range fields[2:] {
+		x, y, ok := parseCoordPair(f)
+		if !ok {
+			return cmd, fmt.Errorf("invalid drag coordinates %q", f)
+		}
+		cmd.More = append(cmd.More, [2]int{x, y})
+	}
 	return cmd, nil
 }
 

@@ -2,6 +2,7 @@ package dsl
 
 import (
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -126,6 +127,21 @@ func TestZoomAskAndFileCommands(t *testing.T) {
 	for _, bad := range []string{"zoom 100,200", "zoom 1,2 3000,4", "ask", "ask | Yes", "run", "read", "write a.txt", "write | text"} {
 		if c, err := ParseLine(bad); err == nil {
 			t.Errorf("%q was accepted: %+v", bad, c)
+		}
+	}
+}
+
+func TestDragThroughManyPoints(t *testing.T) {
+	c, err := ParseLine("drag 100,100 200,150 (300, 100) 400,50")
+	if err != nil || c.X2 != 200 || len(c.More) != 2 || c.More[1] != [2]int{400, 50} {
+		t.Fatalf("%+v %v", c, err)
+	}
+	if c, err := ParseLine("drag 1,1 2,2"); err != nil || c.More != nil {
+		t.Fatalf("%+v %v", c, err)
+	}
+	for _, bad := range []string{"drag 1,1 2,2 right", "drag 1,1 2,2 3,3000", "drag" + strings.Repeat(" 5,5", maxStroke+1)} {
+		if _, err := ParseLine(bad); err == nil {
+			t.Errorf("%.30q was accepted", bad)
 		}
 	}
 }

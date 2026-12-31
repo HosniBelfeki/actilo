@@ -71,7 +71,7 @@ Coordinates are on a 0 to 1000 grid. One command per line.
 | `doubleclick X,Y`, `rightclick X,Y` | Double or right click |
 | `click_element ID` | Click an accessibility element (preferred) |
 | `move X,Y [fast\|balanced\|deliberate]` | Move the pointer |
-| `drag X1,Y1 X2,Y2` | Drag |
+| `drag X1,Y1 X2,Y2 [X3,Y3 ...]` | Drag, or draw one stroke through up to 200 points |
 | `scroll [X,Y] up\|down\|left\|right [N]` | Scroll |
 | `type TEXT` | Type text |
 | `press KEY_OR_CHORD [N]`, `hold KEY`, `release [KEY]` | Keys |

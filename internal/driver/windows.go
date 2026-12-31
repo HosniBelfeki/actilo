@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"image"
+	"math"
 	"os"
 	"runtime"
 	"strings"
@@ -613,6 +614,48 @@ func (w *WindowsDriver) dragHere(ctx context.Context, x1, y1, x2, y2 int, button
 		sendMouseButton(downFlag)
 		defer sendMouseButton(upFlag)
 		return w.MoveMouse(ctx, x2, y2, "balanced")
+	})
+}
+
+// dragPath drags through all the points without letting go.
+func (w *WindowsDriver) dragPath(ctx context.Context, path []Point, button string) error {
+	own, _ := w.ownWindow()
+	for _, p := range path {
+		if own != 0 && userElsewhere(own) && !inOwnWindow(own, p.X, p.Y) {
+			return ErrOutsideWindow
+		}
+	}
+	return w.withFocus(ctx, func() error {
+		start := path[0]
+		if err := w.checkReach(start.X, start.Y); err != nil {
+			return err
+		}
+		if err := w.GlideTo(ctx, start.X, start.Y); err != nil {
+			return err
+		}
+		if err := w.MoveMouse(ctx, start.X, start.Y, "fast"); err != nil {
+			return err
+		}
+		down, up := winMouseFlags(button)
+		return withPointClear(start.X, start.Y, func() error {
+			w.presence.click()
+			sendMouseButton(down)
+			defer sendMouseButton(up)
+			at := start
+			for _, p := range path[1:] {
+				// Short steps, because apps join them with straight lines.
+				steps := max(1, int(math.Hypot(float64(p.X-at.X), float64(p.Y-at.Y))/12))
+				for i := 1; i <= steps; i++ {
+					sendMouseMove(at.X+(p.X-at.X)*i/steps, at.Y+(p.Y-at.Y)*i/steps)
+					if err := sleepCtx(ctx, 3*time.Millisecond); err != nil {
+						return err
+					}
+				}
+				at = p
+				w.presence.follow(p.X, p.Y)
+			}
+			return sleepCtx(ctx, 20*time.Millisecond)
+		})
 	})
 }
 

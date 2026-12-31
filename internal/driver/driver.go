@@ -58,6 +58,25 @@ func ClickElement(ctx context.Context, d DesktopDriver, el Element, px, py int) 
 	return errors.New("the position of this control is not known")
 }
 
+// DragPath drags through all the points without letting go, to draw a curve or
+// sign a form. A driver that cannot do that draws it as one drag after another.
+func DragPath(ctx context.Context, d DesktopDriver, path []Point, button string) error {
+	if len(path) < 2 {
+		return errors.New("a drag needs two points")
+	}
+	if p, ok := d.(interface {
+		dragPath(context.Context, []Point, string) error
+	}); ok && len(path) > 2 {
+		return p.dragPath(ctx, path, button)
+	}
+	for i := 1; i < len(path); i++ {
+		if err := d.Drag(ctx, path[i-1].X, path[i-1].Y, path[i].X, path[i].Y, button); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // OverlayShape represents a visual guide rendered on top of the desktop.
 type OverlayShape struct {
 	ID        string    `json:"id,omitempty"`

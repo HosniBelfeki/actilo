@@ -965,8 +965,13 @@ func (e *Engine) executeCommand(
 		mutating = true
 		x1, y1 := screen.MapNormalized(cmd.X, cmd.Y, w, h)
 		x2, y2 := screen.MapNormalized(cmd.X2, cmd.Y2, w, h)
+		path := []driver.Point{{X: x1, Y: y1}, {X: x2, Y: y2}}
+		for _, p := range cmd.More {
+			x2, y2 = screen.MapNormalized(p[0], p[1], w, h)
+			path = append(path, driver.Point{X: x2, Y: y2})
+		}
 		e.setAgentMoving(true, x2, y2)
-		err = e.driver.Drag(ctx, x1, y1, x2, y2, cmd.Button)
+		err = driver.DragPath(ctx, e.driver, path, cmd.Button)
 		e.setAgentMoving(false, x2, y2)
 
 	case dsl.CmdScroll:
