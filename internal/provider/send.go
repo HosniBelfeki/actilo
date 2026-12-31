@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
-	"strings"
 	"time"
 )
 
@@ -41,20 +40,20 @@ func send(client *http.Client, name string, req *http.Request) (*http.Response, 
 			if errors.As(err, &ue) {
 				err = ue.Err
 			}
-			return nil, fmt.Errorf("%s request: %w", name, err)
+			return nil, fmt.Errorf("%s did not answer: %w", serviceName(name), err)
 		}
 		if resp.StatusCode < 300 {
 			return resp, nil
 		}
 		text, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
 		_ = resp.Body.Close()
-		failed := fmt.Errorf("%s HTTP %d: %s", name, resp.StatusCode, strings.TrimSpace(string(text)))
+		failed := explain(serviceName(name), resp.StatusCode, string(text))
 
 		wait := pause
 		if s, err := strconv.Atoi(resp.Header.Get("Retry-After")); err == nil && s >= 0 {
 			wait = max(wait, time.Duration(s)*time.Second)
 		}
-		if !busy(resp.StatusCode) || attempt == sendAttempts || wait > maxRetryWait {
+		if !busy(resp.StatusCode) || noCreditRe.Match(text) || attempt == sendAttempts || wait > maxRetryWait {
 			return nil, failed
 		}
 		timer := time.NewTimer(wait)

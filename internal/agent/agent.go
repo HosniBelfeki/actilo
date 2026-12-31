@@ -566,7 +566,7 @@ func (e *Engine) runWithAudio(ctx context.Context, goal string, initialAudio []b
 			if runCtx.Err() != nil {
 				break
 			}
-			return fail(turn, "The model refused the request: "+sErr.Error(), sErr)
+			return fail(turn, sErr.Error(), sErr)
 		}
 
 		var executedLines []string

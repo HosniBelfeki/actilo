@@ -204,6 +204,9 @@ func (s *Service) markDown(err error) {
 // apiError reads an OpenAI-shaped error ({"error":{"message"}}) or the status.
 func apiError(res *http.Response) string {
 	raw, _ := io.ReadAll(io.LimitReader(res.Body, 4096))
+	if res.StatusCode == http.StatusPaymentRequired {
+		return "this key has no credit left or reached its spending limit"
+	}
 	var e struct {
 		Error struct {
 			Message string `json:"message"`

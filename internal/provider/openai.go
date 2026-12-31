@@ -106,7 +106,7 @@ func (o *OpenAIBrain) StreamTurn(ctx context.Context, in TurnInput) (<-chan Stre
 	payload["messages"] = messages
 	payload["stream"] = true
 
-	resp, err := sendJSON(o.client, "openai", payload, func(body io.Reader) (*http.Request, error) {
+	resp, err := sendJSON(o.client, o.name, payload, func(body io.Reader) (*http.Request, error) {
 		req, err := http.NewRequestWithContext(ctx, http.MethodPost, o.baseURL+"/chat/completions", body)
 		if err != nil {
 			return nil, err
