@@ -20,6 +20,7 @@ import (
 	"golang.org/x/sys/windows"
 
 	"github.com/HosniBelfeki/actilo/internal/catalog"
+	"github.com/HosniBelfeki/actilo/internal/update"
 	"golang.org/x/sys/windows/registry"
 )
 
@@ -460,9 +461,9 @@ func pillMessages(opt Options) func(s *surface, raw string) {
 			_, _, _ = procSetForegroundWindow.Call(s.hwnd)
 			s.web.Focus()
 		case "open":
-			// Only Actilo's own pages and the pages where providers give out
-			// keys, in the user's default browser.
-			if opt.PillURL != "" && strings.HasPrefix(m.URL, baseOf(opt.PillURL)+"/") || catalog.IsKeyURL(m.URL) {
+			// Only Actilo's own pages, its download page and the pages where
+			// providers give out keys, in the user's default browser.
+			if opt.PillURL != "" && strings.HasPrefix(m.URL, baseOf(opt.PillURL)+"/") || catalog.IsKeyURL(m.URL) || m.URL == update.PageURL {
 				_ = windows.ShellExecute(0, windows.StringToUTF16Ptr("open"), windows.StringToUTF16Ptr(m.URL), nil, nil, 1)
 			}
 		case "quit":

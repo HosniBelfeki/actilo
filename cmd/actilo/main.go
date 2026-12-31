@@ -38,6 +38,7 @@ import (
 	"github.com/HosniBelfeki/actilo/internal/routine"
 	"github.com/HosniBelfeki/actilo/internal/speech"
 	"github.com/HosniBelfeki/actilo/internal/trace"
+	"github.com/HosniBelfeki/actilo/internal/update"
 	"github.com/HosniBelfeki/actilo/internal/voice"
 	"github.com/HosniBelfeki/actilo/pkg/config"
 )
@@ -279,6 +280,7 @@ func cmdPilot(ctx context.Context, args []string) error {
 
 	srv := hud.NewServer(cfg, drv, brain, engine)
 	srv.SetLocalVoice(phonon.New(filepath.Join(config.DataDir(), "phonon")))
+	srv.SetUpdates(update.New(version, config.DataDir()))
 	if hk, ok := drv.(interface{ WatchHotkey(context.Context, func()) }); ok {
 		go hk.WatchHotkey(ctx, func() {
 			srv.TriggerUIEvent("toggle_listen")
@@ -696,6 +698,10 @@ func cmdPrivacy(args []string) error {
 		fmt.Println("    - everything your microphone hears")
 		fmt.Println("    - a picture of the screen when you speak, at most every 3 seconds")
 		fmt.Println("    Turn it off for good with ACTILO_LIVE_MODEL=off.")
+	}
+	if update.Enabled() {
+		fmt.Println("  To api.github.com, once a day from the desktop app: \"which version is the latest?\". Nothing about you.")
+		fmt.Println("    Turn it off with ACTILO_UPDATE_CHECK=off.")
 	}
 	if cfg.DeciderModel != "" && cfg.DeciderBaseURL != "" {
 		fmt.Printf("  To %s (decision lane, model %s): short descriptions of risky steps.\n", cfg.DeciderBaseURL, cfg.DeciderModel)

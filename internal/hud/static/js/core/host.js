@@ -25,8 +25,8 @@ export const host = {
         else
             window.open(url, "_blank", "noopener");
     },
-    /** Open the page where a provider gives out keys. The app opens no other site. */
-    openKeyPage(url) {
+    /** Open a provider's key page or Actilo's download page. The app opens no other site. */
+    openSite(url) {
         if (bridge())
             post("open", { url });
         else

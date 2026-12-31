@@ -23,6 +23,7 @@ import (
 	"github.com/HosniBelfeki/actilo/internal/provider"
 	"github.com/HosniBelfeki/actilo/internal/screen"
 	"github.com/HosniBelfeki/actilo/internal/speech"
+	"github.com/HosniBelfeki/actilo/internal/update"
 	"github.com/HosniBelfeki/actilo/pkg/config"
 	"github.com/HosniBelfeki/actilo/pkg/protocol"
 	"github.com/gorilla/websocket"
@@ -49,6 +50,7 @@ type Server struct {
 	runBusy bool
 	live    bool // a live conversation is open
 	liveSet live.Settings
+	updates *update.Checker // nil: never asks
 	// overlaySig is the last annotation set sent to clients without frames
 	// (the desktop Lens), so it is only re-sent when it changes.
 	overlaySig string
@@ -135,6 +137,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/models", s.handleModels)
 	mux.HandleFunc("/api/model", s.handleSetModel)
 	mux.HandleFunc("/api/key", s.handleKey)
+	mux.HandleFunc("/api/update", s.handleUpdate)
 	mux.HandleFunc("/api/live", s.handleLive)
 	mux.HandleFunc("/ws", s.handleWS)
 	return s.guard(mux)

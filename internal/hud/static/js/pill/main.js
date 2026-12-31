@@ -24,6 +24,7 @@ const ICON = {
     power: '<path d="M10 3v6.5"/><path d="M6.2 5.6a6 6 0 1 0 7.6 0"/>',
     shield: '<path d="M10 3 4.5 5v4.5c0 3.4 2.3 6.2 5.5 7.5 3.2-1.3 5.5-4.1 5.5-7.5V5L10 3Z"/>',
     eye: '<path d="M2.5 10c1.8-3.4 4.3-5 7.5-5s5.7 1.6 7.5 5c-1.8 3.4-4.3 5-7.5 5s-5.7-1.6-7.5-5Z"/><circle cx="10" cy="10" r="2.2"/>',
+    download: '<path d="M10 3.5v8.5M6.5 8.8 10 12.3l3.5-3.5M4 15.5h12"/>',
     live: '<path d="M4 8.5v3M7 6v8M10 3.5v13M13 6v8M16 8.5v3"/>',
     mic: '<rect x="7.25" y="2.75" width="5.5" height="9.5" rx="2.75"/><path d="M4.5 9.5a5.5 5.5 0 0 0 11 0M10 15v2.25"/>',
     speak: '<path d="M4 8v4h3l4 3.5v-11L7 8H4Z"/><path d="M13.5 7.5a3.5 3.5 0 0 1 0 5M15.5 5.5a6.4 6.4 0 0 1 0 9"/>',
@@ -191,6 +192,7 @@ function showMoreSheet() {
         return closeSheet();
     const local = localVoiceItem();
     const items = [
+        ...(update.latest ? [item("download", `Get Actilo ${update.latest}`, `You have ${update.current}`, () => { closeSheet(); host.openSite(update.url); })] : []),
         ...(local && !speaker.available ? [] : [speechItem()]),
         ...(local ? [local] : []),
         ...(speaker.status?.live?.available ? [item("live", "How to talk", talkMode() === "live" ? "Live conversation" : "One sentence at a time", showTalkSheet)] : []),
@@ -254,6 +256,8 @@ function localVoiceItem() {
     }
     return item("speak", "Install local voice", v.error || `Phonon, in English. ${mb} MB download, works offline`, () => void changeLocalVoice("install"));
 }
+/** A newer version, if the engine found one. Actilo never installs it by itself. */
+let update = { current: "", latest: "", url: "" };
 let localTimer = 0;
 async function changeLocalVoice(action) {
     try {
@@ -422,7 +426,7 @@ function keyForm(p, note) {
     const save = h("button", { class: "btn primary", text: "Save" });
     const get = h("button", { class: "btn", text: "Get a key" });
     get.addEventListener("click", () => { if (p.key_url)
-        host.openKeyPage(p.key_url); });
+        host.openSite(p.key_url); });
     const submitKey = async () => {
         if (!key.value.trim() || save.disabled)
             return;
@@ -792,4 +796,9 @@ void engine.api("/api/providers")
         void showModelSheet();
 })
     .catch(() => undefined);
+void engine.api("/api/update").then((u) => {
+    update = u;
+    if (u.latest && !running && sheet === "none")
+        setState("done", `Actilo ${u.latest} is out. Open More to get it`);
+}).catch(() => undefined);
 input.focus();
