@@ -132,7 +132,7 @@ func ListensBeyondLoopback(addr string) bool {
 func Default() Config {
 	return Config{
 		Provider:           ProviderMock,
-		Model:              "gpt-5.4",
+		Model:              "gpt-6.2-sol",
 		BaseURL:            "https://api.openai.com/v1",
 		Driver:             DriverAuto,
 		Display:            ":99",
@@ -245,19 +245,19 @@ func KeyFor(p ProviderKind) string { return keyForProvider(p) }
 func ProviderDefaults(p ProviderKind) (baseURL, model string) {
 	switch p {
 	case ProviderVercel:
-		return "https://ai-gateway.vercel.sh/v1", "anthropic/claude-sonnet-4"
+		return "https://ai-gateway.vercel.sh/v1", "anthropic/claude-sonnet-5.6"
 	case ProviderOpenRouter:
-		return "https://openrouter.ai/api/v1", "anthropic/claude-sonnet-4"
+		return "https://openrouter.ai/api/v1", "anthropic/claude-sonnet-5.6"
 	case ProviderOllama:
 		return "http://127.0.0.1:11434/v1", "qwen2.5vl:7b"
 	case ProviderGemini:
-		return "https://generativelanguage.googleapis.com", "gemini-2.5-flash"
+		return "https://generativelanguage.googleapis.com", "gemini-3.8-flash"
 	case ProviderGeminiLive:
-		return "https://generativelanguage.googleapis.com", "gemini-2.5-flash-native-audio-preview-12-2025"
+		return "https://generativelanguage.googleapis.com", "gemini-live-1"
 	case ProviderAnthropic:
-		return "https://api.anthropic.com", "claude-sonnet-4-20250514"
+		return "https://api.anthropic.com", "claude-sonnet-5-6"
 	case ProviderOpenAI:
-		return "https://api.openai.com/v1", "gpt-5.4"
+		return "https://api.openai.com/v1", "gpt-6.2-sol"
 	default:
 		return "", ""
 	}
@@ -449,48 +449,31 @@ func applyEnv(cfg *Config) {
 	}
 }
 
+// applyProviderDefaults fills in the endpoint and model of the provider. A
+// value the user chose, in the config file or with a flag, is kept: only an
+// empty one or another provider's default is replaced.
 func applyProviderDefaults(cfg *Config) {
-	switch cfg.Provider {
-	case ProviderVercel:
-		if os.Getenv("ACTILO_BASE_URL") == "" {
-			cfg.BaseURL = "https://ai-gateway.vercel.sh/v1"
-		}
-		if os.Getenv("ACTILO_MODEL") == "" && (cfg.Model == "" || cfg.Model == "gpt-5.4") {
-			cfg.Model = "anthropic/claude-sonnet-4"
-		}
-	case ProviderOpenRouter:
-		if os.Getenv("ACTILO_BASE_URL") == "" {
-			cfg.BaseURL = "https://openrouter.ai/api/v1"
-		}
-		if os.Getenv("ACTILO_MODEL") == "" {
-			cfg.Model = "anthropic/claude-sonnet-4"
-		}
-	case ProviderOllama:
-		if os.Getenv("ACTILO_BASE_URL") == "" {
-			cfg.BaseURL = "http://127.0.0.1:11434/v1"
-		}
-		if os.Getenv("ACTILO_MODEL") == "" {
-			cfg.Model = "qwen2.5vl:7b"
-		}
-	case ProviderGemini, ProviderGeminiLive:
-		if os.Getenv("ACTILO_BASE_URL") == "" {
-			cfg.BaseURL = "https://generativelanguage.googleapis.com"
-		}
-		if os.Getenv("ACTILO_MODEL") == "" {
-			if cfg.Provider == ProviderGeminiLive {
-				cfg.Model = "gemini-2.5-flash-native-audio-preview-12-2025"
-			} else {
-				cfg.Model = "gemini-2.5-flash"
-			}
-		}
-	case ProviderAnthropic:
-		if os.Getenv("ACTILO_BASE_URL") == "" {
-			cfg.BaseURL = "https://api.anthropic.com"
-		}
-		if os.Getenv("ACTILO_MODEL") == "" {
-			cfg.Model = "claude-sonnet-4-20250514"
-		}
+	baseURL, model := ProviderDefaults(cfg.Provider)
+	if baseURL == "" {
+		return
 	}
+	base, mod := stockDefaults()
+	if os.Getenv("ACTILO_BASE_URL") == "" && (cfg.BaseURL == "" || base[cfg.BaseURL]) {
+		cfg.BaseURL = baseURL
+	}
+	if os.Getenv("ACTILO_MODEL") == "" && (cfg.Model == "" || mod[cfg.Model]) {
+		cfg.Model = model
+	}
+}
+
+// stockDefaults lists the endpoints and models that Actilo picks by itself.
+func stockDefaults() (baseURLs, models map[string]bool) {
+	baseURLs, models = map[string]bool{}, map[string]bool{}
+	for _, p := range []ProviderKind{ProviderOpenAI, ProviderAnthropic, ProviderGemini, ProviderGeminiLive, ProviderOpenRouter, ProviderVercel, ProviderOllama} {
+		b, m := ProviderDefaults(p)
+		baseURLs[b], models[m] = true, true
+	}
+	return baseURLs, models
 }
 
 func parseBool(s string, fallback bool) bool {

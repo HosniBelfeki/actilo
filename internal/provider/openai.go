@@ -2,10 +2,10 @@ package provider
 
 import (
 	"bufio"
-	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"strings"
@@ -95,37 +95,26 @@ func (o *OpenAIBrain) StreamTurn(ctx context.Context, in TurnInput) (<-chan Stre
 		"content": userParts,
 	})
 
-	payload := map[string]any{
-		"model":       o.model,
-		"messages":    messages,
-		"stream":      true,
-		"temperature": 0.1,
-		"max_tokens":  350,
-	}
-	// Minimize thinking overhead on reasoning-capable models for fast action loops.
-	if strings.Contains(strings.ToLower(o.model), "gemini") || strings.Contains(strings.ToLower(o.model), "gpt-5") {
-		payload["reasoning_effort"] = "low"
-	}
+	payload := chatParams(o.baseURL, o.model)
+	payload["model"] = o.model
+	payload["messages"] = messages
+	payload["stream"] = true
 
-	body, err := json.Marshal(payload)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, o.baseURL+"/chat/completions", bytes.NewReader(body))
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	if o.apiKey != "" {
-		req.Header.Set("Authorization", "Bearer "+o.apiKey)
-	}
-	if o.name == string(config.ProviderOpenRouter) {
-		req.Header.Set("HTTP-Referer", "https://github.com/HosniBelfeki/actilo")
-		req.Header.Set("X-Title", "Actilo")
-	}
-
-	resp, err := send(o.client, "openai", req)
+	resp, err := sendJSON(o.client, "openai", payload, func(body io.Reader) (*http.Request, error) {
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, o.baseURL+"/chat/completions", body)
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("Content-Type", "application/json")
+		if o.apiKey != "" {
+			req.Header.Set("Authorization", "Bearer "+o.apiKey)
+		}
+		if o.name == string(config.ProviderOpenRouter) {
+			req.Header.Set("HTTP-Referer", "https://github.com/HosniBelfeki/actilo")
+			req.Header.Set("X-Title", "Actilo")
+		}
+		return req, nil
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -176,10 +165,18 @@ func parseOpenAISSE(ctx context.Context, r io.Reader, ch chan<- StreamChunk) {
 				Delta struct {
 					Content string `json:"content"`
 				} `json:"delta"`
+				FinishReason string `json:"finish_reason"`
 			} `json:"choices"`
+			Error *struct {
+				Message string `json:"message"`
+			} `json:"error"`
 		}
 		if err := json.Unmarshal([]byte(data), &ev); err != nil {
 			continue
+		}
+		if ev.Error != nil {
+			ch <- StreamChunk{Err: errors.New(ev.Error.Message)}
+			return
 		}
 		if len(ev.Choices) == 0 {
 			continue
@@ -191,6 +188,9 @@ func parseOpenAISSE(ctx context.Context, r io.Reader, ch chan<- StreamChunk) {
 			} else {
 				lineBuf.WriteRune(chRune)
 			}
+		}
+		if ev.Choices[0].FinishReason == "length" {
+			lineBuf.Reset() // cut in the middle: half a command must not run
 		}
 	}
 

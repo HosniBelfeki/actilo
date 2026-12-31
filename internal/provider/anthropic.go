@@ -2,10 +2,10 @@ package provider
 
 import (
 	"bufio"
-	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"strings"
@@ -66,25 +66,25 @@ func (a *AnthropicBrain) StreamTurn(ctx context.Context, in TurnInput) (<-chan S
 
 	payload := map[string]any{
 		"model":      a.model,
-		"max_tokens": 1024,
+		"max_tokens": maxOutputTokens,
 		"system":     SystemPrompt(),
 		"messages":   messages,
 		"stream":     true,
 	}
-	body, err := json.Marshal(payload)
-	if err != nil {
-		return nil, err
+	if thinks(a.model) {
+		payload["output_config"] = map[string]any{"effort": "low"} // short thinking keeps each step quick
 	}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, a.baseURL+"/v1/messages", bytes.NewReader(body))
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("x-api-key", a.apiKey)
-	req.Header.Set("anthropic-version", "2023-06-01")
-
-	resp, err := send(a.client, "anthropic", req)
+	resp, err := sendJSON(a.client, "anthropic", payload, func(body io.Reader) (*http.Request, error) {
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, a.baseURL+"/v1/messages", body)
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("x-api-key", a.apiKey)
+		req.Header.Set("anthropic-version", "2023-06-01")
+		return req, nil
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -127,12 +127,27 @@ func parseAnthropicSSE(ctx context.Context, r io.Reader, ch chan<- StreamChunk) 
 		var ev struct {
 			Type  string `json:"type"`
 			Delta struct {
-				Type string `json:"type"`
-				Text string `json:"text"`
+				Type       string `json:"type"`
+				Text       string `json:"text"`
+				StopReason string `json:"stop_reason"`
 			} `json:"delta"`
+			Error struct {
+				Message string `json:"message"`
+			} `json:"error"`
 		}
 		if err := json.Unmarshal([]byte(data), &ev); err != nil {
 			continue
+		}
+		if ev.Type == "error" {
+			ch <- StreamChunk{Err: errors.New(ev.Error.Message)}
+			return
+		}
+		switch ev.Delta.StopReason {
+		case "max_tokens":
+			lineBuf.Reset() // cut in the middle: half a command must not run
+		case "refusal":
+			ch <- StreamChunk{Err: errors.New("Claude declined this request")}
+			return
 		}
 		if ev.Type == "message_stop" {
 			flushLine()

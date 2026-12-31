@@ -75,10 +75,8 @@ func (g *GeminiBrain) StreamTurn(ctx context.Context, in TurnInput) (<-chan Stre
 		"systemInstruction": map[string]any{
 			"parts": []map[string]any{{"text": SystemPrompt()}},
 		},
-		"contents": contents,
-		"generationConfig": map[string]any{
-			"temperature": 0.1,
-		},
+		"contents":         contents,
+		"generationConfig": geminiParams(g.model),
 	}
 
 	body, err := json.Marshal(payload)
@@ -108,6 +106,15 @@ func (g *GeminiBrain) StreamTurn(ctx context.Context, in TurnInput) (<-chan Stre
 		parseGeminiSSE(ctx, resp.Body, ch)
 	}()
 	return ch, nil
+}
+
+// geminiParams are the settings of a request. Gemini 3 and later take a
+// thinking level and want the default temperature.
+func geminiParams(model string) map[string]any {
+	if strings.HasPrefix(model, "gemini-1") || strings.HasPrefix(model, "gemini-2") {
+		return map[string]any{"temperature": 0.1}
+	}
+	return map[string]any{"thinkingConfig": map[string]any{"thinkingLevel": "low"}}
 }
 
 func parseGeminiSSE(ctx context.Context, r io.Reader, ch chan<- StreamChunk) {
@@ -143,6 +150,7 @@ func parseGeminiSSE(ctx context.Context, r io.Reader, ch chan<- StreamChunk) {
 						Text string `json:"text"`
 					} `json:"parts"`
 				} `json:"content"`
+				FinishReason string `json:"finishReason"`
 			} `json:"candidates"`
 		}
 		if err := json.Unmarshal([]byte(data), &ev); err != nil || len(ev.Candidates) == 0 {
@@ -156,6 +164,9 @@ func parseGeminiSSE(ctx context.Context, r io.Reader, ch chan<- StreamChunk) {
 					lineBuf.WriteRune(r)
 				}
 			}
+		}
+		if ev.Candidates[0].FinishReason == "MAX_TOKENS" {
+			lineBuf.Reset() // cut in the middle: half a command must not run
 		}
 	}
 	if err := scanner.Err(); err != nil && ctx.Err() == nil {
