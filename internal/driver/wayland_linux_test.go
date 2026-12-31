@@ -529,6 +529,38 @@ func TestWaylandComesBackAfterThePortalStopped(t *testing.T) {
 	})
 }
 
+// The backend of KDE forgets the session when it stops, and takes clicks for it
+// without an error.
+func TestWaylandNoticesThatTheBackendStopped(t *testing.T) {
+	f, start := fakeWayland(t)
+	const name = portalBackend + ".kde"
+	if _, err := f.conn.RequestName(name, dbus.NameFlagDoNotQueue); err != nil {
+		t.Fatal(err)
+	}
+	d := start()
+	ctx := context.Background()
+	if err := d.Click(ctx, 1, 1, "left", 1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.conn.ReleaseName(name); err != nil {
+		t.Fatal(err)
+	}
+	for end := time.Now().Add(3 * time.Second); time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
+		if w, _ := d.portal.size(); w == 0 {
+			break
+		}
+	}
+	if err := d.Click(ctx, 2, 2, "left", 1); err != nil {
+		t.Errorf("after the restart: %v", err)
+	}
+	if n := f.asked(); n != 2 {
+		t.Errorf("%d sessions, want a second one", n)
+	}
+	if _, err := os.Stat(d.portal.tokenFile); err != nil {
+		t.Error("the permission was lost, although nobody ended the sharing")
+	}
+}
+
 func TestTextKind(t *testing.T) {
 	for _, c := range []struct {
 		list any

@@ -26,6 +26,7 @@ const (
 	portalShot    = "org.freedesktop.portal.Screenshot"
 	portalRequest = "org.freedesktop.portal.Request"
 	portalSession = "org.freedesktop.portal.Session"
+	portalBackend = "org.freedesktop.impl.portal.desktop"
 
 	// portalAppID names Actilo in the desktop's own dialogs and settings. It is
 	// the name of the installed .desktop file.
@@ -228,6 +229,9 @@ func (p *portal) start() error {
 	if err := conn.AddMatchSignalContext(ctx, dbus.WithMatchObjectPath(portalPath), dbus.WithMatchInterface(portalClipboard)); err != nil {
 		return fail(err)
 	}
+	if err := conn.AddMatchSignalContext(ctx, dbus.WithMatchInterface("org.freedesktop.DBus"), dbus.WithMatchMember("NameOwnerChanged"), dbus.WithMatchArg0Namespace(portalBackend)); err != nil {
+		return fail(err)
+	}
 
 	devices := map[string]dbus.Variant{"types": dbus.MakeVariant(uint32(deviceKeyboard | devicePointer))}
 	if version >= 2 {
@@ -296,6 +300,10 @@ func (p *portal) watch(conn *dbus.Conn, session dbus.ObjectPath, signals chan *d
 			return
 		case <-conn.Context().Done():
 		case sig := <-signals:
+			if sig != nil && backendGone(sig) {
+				p.forget(session)
+				return
+			}
 			if sig != nil && sig.Path == portalPath {
 				p.clipboardSignal(conn, session, sig)
 				continue
@@ -361,12 +369,28 @@ func (p *portal) checkLost(session dbus.ObjectPath, err error) {
 			return
 		}
 	}
+	p.forget(session)
+}
+
+func (p *portal) forget(session dbus.ObjectPath) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.session == session {
 		p.session = ""
 		close(p.unwatch)
 	}
+}
+
+// backendGone reports whether the part of the portal that belongs to the
+// desktop stopped. The one of KDE then takes input for the old session without
+// an error, and nothing happens on the screen.
+func backendGone(sig *dbus.Signal) bool {
+	if sig.Name != "org.freedesktop.DBus.NameOwnerChanged" || len(sig.Body) < 3 {
+		return false
+	}
+	name, _ := sig.Body[0].(string)
+	before, _ := sig.Body[1].(string)
+	return before != "" && strings.HasPrefix(name, portalBackend+".") && !strings.HasSuffix(name, ".gtk")
 }
 
 // pipewire opens the picture stream of the shared monitor.
