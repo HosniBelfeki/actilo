@@ -17,4 +17,4 @@ body:
     id: version
     attributes:
       label: Actilo version and OS
-      placeholder: actilo v0.3.0 on Windows 11
+      placeholder: actilo v0.4.0 on Windows 11
