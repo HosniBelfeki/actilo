@@ -5,7 +5,7 @@
 // never replaced. Menus, the model picker, approvals and dry-run results open
 // as glass sheets below it. Replies can be read aloud (Phonon, see speaker.ts).
 
-import { Engine, MODES, normalizeMode, type AgentEvent, type Mode, type Snapshot } from "../core/engine.ts";
+import { ApiError, Engine, MODES, normalizeMode, type AgentEvent, type Mode, type Snapshot } from "../core/engine.ts";
 import { host, isDesktop } from "../core/host.ts";
 import { $, h } from "../core/dom.ts";
 import { Live } from "../core/live.ts";
@@ -13,7 +13,7 @@ import { Voice } from "../core/voice.ts";
 import { Speaker } from "../core/speaker.ts";
 
 type Sheet = "none" | "mode" | "more" | "model" | "ask" | "result" | "talk";
-interface ProviderInfo { id: string; name: string; ready: boolean; key_env?: string }
+interface ProviderInfo { id: string; name: string; ready: boolean; needs_key?: boolean; key_env?: string; key_url?: string }
 interface ModelInfo { id: string; name?: string; vision?: boolean }
 
 // White line icons, 20x20, drawn with the button's stroke style.
@@ -321,12 +321,13 @@ function redrawMore(): void {
 
 async function showModelSheet(): Promise<void> {
   if (sheet === "model") return closeSheet();
-  const head = h("div", { class: "title" }, "Model", h("small", { text: current.model }));
+  const head = h("div", { class: "title" }, "Model", h("small", { text: current.provider === "mock" ? "Offline demo" : current.model }));
   const chips = h("div", { class: "chips", role: "tablist", "aria-label": "Provider" });
   const search = h("input", { class: "search", type: "text", placeholder: "Search, or type a model id and press Enter", "aria-label": "Search models" }) as HTMLInputElement;
   const list = h("div", { class: "list", role: "listbox", "aria-label": "Models" });
+  const keyBox = h("div", { hidden: "" });
   const note = h("div", { class: "note", text: "Loading…" });
-  openSheet("model", head, chips, search, list, note);
+  openSheet("model", head, chips, keyBox, search, list, note);
   modelBtn.setAttribute("aria-expanded", "true");
 
   let providers: ProviderInfo[] = [];
@@ -354,12 +355,19 @@ async function showModelSheet(): Promise<void> {
     const info = providers.find((p) => p.id === id);
     models = [];
     list.replaceChildren();
-    if (info && !info.ready) {
-      note.className = "note warn";
-      note.textContent = `Add ${info.key_env ?? "an API key"} to your .env file, then restart Actilo.`;
+    const missing = Boolean(info && !info.ready);
+    keyBox.hidden = !missing;
+    search.hidden = list.hidden = missing;
+    if (info && missing) {
+      const form = keyForm(info, note);
+      keyBox.replaceChildren(form.row);
+      note.className = "note";
+      note.textContent = "The key stays on this computer and goes only to " + info.name + ".";
       fit();
+      form.input.focus();
       return;
     }
+    keyBox.replaceChildren();
     note.className = "note";
     note.textContent = "Loading models…";
     fit();
@@ -401,18 +409,64 @@ async function showModelSheet(): Promise<void> {
   try {
     const res = await engine.api<{ current: { provider: string; model: string }; providers: ProviderInfo[] }>("/api/providers");
     showModel(res.current.provider, res.current.model);
-    providers = res.providers.filter((p) => p.id !== "mock" || res.current.provider === "mock").sort((a, b) => Number(b.ready) - Number(a.ready));
+    providers = res.providers.filter((p) => p.id !== "mock" || res.current.provider === "mock").sort((a, b) => rank(a) - rank(b));
+    const anyReady = providers.some((p) => p.ready && p.needs_key);
     chips.replaceChildren(...providers.map((p) => {
-      const c = h("button", { class: `chip${p.ready ? "" : " dim"}`, role: "tab", "data-id": p.id, "aria-selected": "false", title: p.ready ? p.name : `${p.name}: needs ${p.key_env ?? "a key"}`, text: p.name });
+      const c = h("button", { class: `chip${p.ready || !anyReady ? "" : " dim"}`, role: "tab", "data-id": p.id, "aria-selected": "false", title: p.ready ? p.name : `${p.name}: needs ${p.key_env ?? "a key"}`, text: p.name });
       c.addEventListener("click", () => void load(p.id));
       return c;
     }));
-    await load(res.current.provider);
-    search.focus();
+    // Without a key yet, start with a place to paste one, not with the demo.
+    const first = res.current.provider === "mock" && !anyReady ? providers.find((p) => p.needs_key)?.id : undefined;
+    await load(first ?? res.current.provider);
+    if (!search.hidden) search.focus();
   } catch {
     note.className = "note warn";
     note.textContent = "The engine did not answer.";
   }
+}
+
+/** Providers with a key first, then the ones to add, the offline demo last. */
+function rank(p: ProviderInfo): number {
+  if (p.id === "mock") return 9;
+  if (p.ready && p.needs_key) return 0;
+  const order = ["openai", "anthropic", "gemini", "openrouter", "vercel", "ollama"];
+  const at = order.indexOf(p.id);
+  return 1 + (at < 0 ? order.length : at);
+}
+
+/** One field for a provider's key. Saving checks it and switches to that provider. */
+function keyForm(p: ProviderInfo, note: HTMLElement): { row: HTMLElement; input: HTMLInputElement } {
+  const key = h("input", { class: "search", type: "password", placeholder: `Paste your ${p.name} key`, "aria-label": `${p.name} API key`, autocomplete: "off", spellcheck: "false" }) as HTMLInputElement;
+  const save = h("button", { class: "btn primary", text: "Save" }) as HTMLButtonElement;
+  const get = h("button", { class: "btn", text: "Get a key" });
+  get.addEventListener("click", () => { if (p.key_url) host.openKeyPage(p.key_url); });
+  const submitKey = async () => {
+    if (!key.value.trim() || save.disabled) return;
+    save.disabled = true;
+    note.className = "note";
+    note.textContent = "Checking the key…";
+    try {
+      const res = await engine.api<{ provider: string; model: string }>("/api/key", { provider: p.id, key: key.value });
+      key.value = "";
+      showModel(res.provider, res.model);
+      closeSheet();
+      setState("done", `${p.name} is ready. Ask me something`);
+      void speaker.refresh();
+      input.focus();
+    } catch (err) {
+      note.className = "note warn";
+      note.textContent = (err instanceof ApiError && err.detail) || "The key could not be saved.";
+      save.disabled = false;
+      fit();
+    }
+  };
+  save.addEventListener("click", () => void submitKey());
+  key.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") void submitKey();
+    if (e.key === "Escape") closeSheet();
+  });
+  return { row: h("div", { class: "key" }, key, p.key_url ? get : null, save), input: key };
 }
 
 function showAsk(ev: AgentEvent): void {
@@ -712,7 +766,11 @@ setRunning(false);
 setState("idle");
 closeSheet();
 engine.connect();
-void engine.api<{ current: { provider: string; model: string } }>("/api/providers")
-  .then((r) => showModel(r.current.provider, r.current.model))
+void engine.api<{ current: { provider: string; model: string }; providers: ProviderInfo[] }>("/api/providers")
+  .then((r) => {
+    showModel(r.current.provider, r.current.model);
+    // First start: Actilo only has the demo model, so ask for a key at once.
+    if (isDesktop && r.current.provider === "mock" && !r.providers.some((p) => p.needs_key && p.ready)) void showModelSheet();
+  })
   .catch(() => undefined);
 input.focus();

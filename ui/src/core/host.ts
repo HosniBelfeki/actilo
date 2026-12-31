@@ -31,6 +31,11 @@ export const host = {
     if (bridge()) post("open", { url });
     else window.open(url, "_blank", "noopener");
   },
+  /** Open the page where a provider gives out keys. The app opens no other site. */
+  openKeyPage(url: string): void {
+    if (bridge()) post("open", { url });
+    else window.open(url, "_blank", "noopener");
+  },
   /** Quit Actilo (engine and windows). */
   quit(): void { post("quit"); },
 };

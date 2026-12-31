@@ -134,6 +134,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/providers", s.handleProviders)
 	mux.HandleFunc("/api/models", s.handleModels)
 	mux.HandleFunc("/api/model", s.handleSetModel)
+	mux.HandleFunc("/api/key", s.handleKey)
 	mux.HandleFunc("/api/live", s.handleLive)
 	mux.HandleFunc("/ws", s.handleWS)
 	return s.guard(mux)
