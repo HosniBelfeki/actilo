@@ -22,7 +22,7 @@ One Go binary. Any model. Four modes. Safety rules written in code, not in a pro
   <a href="sdk/python"><img src="https://img.shields.io/badge/SDK-Python-3776AB?logo=python&logoColor=white" alt="Python SDK"></a>
 </p>
 
-<p align="center"><b>5 MB on Windows · 11 MB on macOS · 4 MB on Linux.</b> One Go binary, no Python or Electron runtime.<br>
+<p align="center"><b>5 MB on Windows · 10 MB on macOS · 4 MB on Linux.</b> One Go binary, no Python or Electron runtime.<br>
 <a href="https://github.com/HosniBelfeki/actilo/releases/latest"><b>Download Actilo</b></a></p>
 
 <p align="center">
@@ -89,7 +89,7 @@ https://github.com/user-attachments/assets/a0566fb4-286e-46f7-91e4-3c19027297ef
 
 Actilo sees your screen, understands what you ask, and acts: it clicks, types and scrolls while you watch. The model writes one short command per line, and each line runs as soon as it arrives, so the first action starts while the model is still writing. Speak or type a new note at any time to steer. Move the mouse or press Esc twice and it stops.
 
-- **Tiny and self-contained.** A 5 MB Windows installer, an 11 MB macOS app and a 4 MB Linux package. One Go binary, with no Python, Node or Electron runtime on the machine that runs it.
+- **Tiny and self-contained.** A 5 MB Windows installer, a 10 MB macOS app and a 4 MB Linux package. One Go binary, with no Python, Node or Electron runtime on the machine that runs it.
 - **Windows, macOS and Linux.** Native drivers for Windows (UI Automation) and macOS, Wayland (GNOME and KDE Plasma) and X11 on Linux, and a Docker sandbox to try it safely.
 - **Talk to it.** The microphone works with the key you already have for OpenAI, Google Gemini, OpenRouter or Vercel. Replies are spoken by an on-device voice that runs on your CPU.
 - **Live conversation.** Talk with Actilo and interrupt it while it works. See [Voice](#voice).
@@ -123,7 +123,7 @@ The script takes the installer from the latest release and checks its SHA-256 fi
 | System | File | Size |
 | --- | --- | --- |
 | Windows 10 and 11 | `Actilo-Setup-<version>-x64.exe` (or `-arm64.exe`) | 5 MB |
-| macOS 13 or later, Apple silicon and Intel | `Actilo-<version>-macOS-universal.dmg` | 11 MB |
+| macOS 13 or later, Apple silicon and Intel | `Actilo-<version>-macOS-universal.dmg` | 10 MB |
 | Ubuntu, Debian | `actilo_<version>_amd64.deb` (or `arm64`) | 4 MB |
 | Fedora, RHEL, openSUSE | `actilo_<version>_amd64.rpm` (or `arm64`) | 4 MB |
 
@@ -257,7 +257,7 @@ Actilo is the open, local alternative to the computer-use agents that the big AI
 | What it is | Voice and screen agent for your desktop | Agent inside the ChatGPT desktop app | Agent inside the Perplexity app | Tool in the Claude API: your app runs the actions | Tool in the Gemini API: your app runs the actions | Voice and screen agent |
 | Platforms | Windows 10 and 11; macOS 13 or later (preview); Linux (Wayland on GNOME and KDE Plasma, X11) and a Docker sandbox | macOS 26 or later; Windows 10 (2004) or later | macOS 15 or later; Windows 10 and 11 | Any environment you build | Any environment you build | macOS 14 or later; Windows and Linux in preview |
 | Models | OpenAI, Anthropic, Gemini, OpenRouter, Vercel AI Gateway, Ollama (local) | OpenAI | Perplexity's choice; local models on Apple silicon | Claude | Gemini | OpenAI, Anthropic, Gemini, OpenRouter, DeepSeek, local |
-| Download size | 5.5 MB Windows, 10.8 MB macOS, 4.4 MB Linux | Part of the ChatGPT app | Part of the Perplexity app | API, nothing to install | API, nothing to install | 30.9 MB Windows, 146.7 MB macOS, 77.6 MB Linux (includes on-device speech models) |
+| Download size | 5.3 MB Windows, 10.3 MB macOS, 4.1 MB Linux | Part of the ChatGPT app | Part of the Perplexity app | API, nothing to install | API, nothing to install | 30.9 MB Windows, 146.7 MB macOS, 77.6 MB Linux (includes on-device speech models) |
 | Source code | Open, MIT | Closed | Closed | Closed (API) | Closed (API) | Open, MIT |
 | Access | Free; your key or a local model | ChatGPT Pro or Business Premium | Perplexity account | API key | API key | Free; your key or a local model |
 | Voice out | Phonon, on your CPU; Gemini Live 1 in a live conversation | Not stated | Not stated | Not stated | Not stated | Not stated |
@@ -314,6 +314,7 @@ Add `--mode dry-run` to let the agent plan without touching anything. For any ot
 **Work side by side (Windows).** The agent has a window of its own, and you go on in any other one. Switch apps, cover its window or minimize it: it keeps working behind yours.
 
 - It presses buttons and links through the app, without your mouse and without your focus. To type, it waits until you pause, takes the focus for a moment, and gives back your window and your mouse.
+- You can help in its window, for example to sign in. It waits until you have not clicked or typed there for 5 seconds.
 - While you are elsewhere, its screenshots show only its own window, and nothing of yours.
 - Web pages open in a browser of its own, with a separate profile that is not signed in to your accounts. `ACTILO_AGENT_BROWSER=false` uses your browser instead.
 - Only **Esc twice** stops it. Moving the mouse does not. `ACTILO_SHARE_DESKTOP=false` brings back the old way, where the agent has the whole screen and the mouse stops it.

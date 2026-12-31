@@ -26,6 +26,7 @@ const (
 	PresenceBlocked PresenceState = "blocked" // a safety check refused a step
 	PresenceDryRun  PresenceState = "dry_run"
 	PresenceStopped PresenceState = "stopped"
+	PresenceWaiting PresenceState = "waiting" // the person uses the agent's window, so it waits
 )
 
 // PresenceView is one update of the presence layer.
@@ -129,6 +130,8 @@ func (v PresenceView) title() string {
 		return name + " is previewing, nothing is clicked"
 	case PresenceStopped:
 		return "You have control"
+	case PresenceWaiting:
+		return "Your turn. " + name + " goes on when you stop"
 	case PresenceBlocked:
 		return "Actilo blocked a step from " + name
 	default:

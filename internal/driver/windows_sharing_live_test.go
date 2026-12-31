@@ -14,6 +14,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unsafe"
 )
 
 // A small app that writes down everything that happens to it.
@@ -250,6 +251,25 @@ func TestLiveSharedDesktop(t *testing.T) {
 	if err := d.Click(ctx, 5, 5, "left", 1); !errors.Is(err, ErrOutsideWindow) {
 		t.Errorf("a click outside: %v", err)
 	}
+
+	// The person signs in by hand in the agent's window. The next step waits.
+	activate(work.hwnd)
+	raw := func(vk uint16) { // like a real key: Actilo does not know about it
+		for _, up := range []uint32{0, keyEventKeyUp} {
+			in := winKbdInput{Type: inputKeyboard, Ki: keybdInput{WVk: vk, DwFlags: up}}
+			_, _, _ = procSendInput.Call(1, uintptr(unsafe.Pointer(&in)), unsafe.Sizeof(in))
+			time.Sleep(60 * time.Millisecond)
+		}
+	}
+	time.Sleep(400 * time.Millisecond)
+	raw(0x10)
+	pressed := time.Now()
+	activate(user.hwnd)
+	click("Gift")
+	if waited := time.Since(pressed); waited < touchPause-300*time.Millisecond || waited > touchPause+4*time.Second {
+		t.Errorf("the agent went on %s after the person's last key", waited)
+	}
+	work.wants("gift False")
 
 	// A window that always stays on top is never clicked by mistake.
 	_, _, _ = procSetWindowPos.Call(user.hwnd, ^uintptr(0), 0, 0, 0, 0, noMove)

@@ -41,6 +41,10 @@ const (
 	// userPause is how long the person must leave the keyboard and mouse alone
 	// before the agent takes the focus.
 	userPause = 700 * time.Millisecond
+	// touchPause is how long the agent stays away from its window after the
+	// person clicked or typed in it, for example to sign in. That takes longer
+	// than a pause between two words.
+	touchPause = 5 * time.Second
 	// userPatience is how long a step waits for such a pause.
 	userPatience = 25 * time.Second
 	// menuHold is how long the focus stays with the agent while a menu of its
@@ -56,6 +60,9 @@ type sharing struct {
 	own  uintptr   // the agent's window, 0 before it has one
 	last []Element // the controls listed last, to press one by its position
 	loan *loan     // the focus that has to go back
+
+	watching sync.Once
+	touched  atomic.Int64 // when the person last used the agent's window, in Unix ms
 
 	browserDir string // the agent's browser profile, "" for the person's browser
 	browserPID uint32 // the agent's browser, which also draws while it is covered
@@ -132,6 +139,61 @@ func (w *WindowsDriver) ShareDesktop(browserDir string) {
 	w.share.browserDir = browserDir
 	w.share.mu.Unlock()
 	w.share.on.Store(true)
+	w.share.watching.Do(func() { go w.watchTouches() })
+}
+
+// watchTouches notes when the person clicks or types in the agent's window. It
+// only learns that a key or button is down, and keeps nothing else.
+func (w *WindowsDriver) watchTouches() {
+	for {
+		own, _ := w.ownWindow()
+		if own == 0 || w.onLoan() || userElsewhere(own) {
+			time.Sleep(120 * time.Millisecond)
+			continue
+		}
+		if !ownInputWithin(200*time.Millisecond) && !w.holdsKeys() && (buttonDown() || userKeyDown() && userQuietFor() < userPause) {
+			w.share.touched.Store(time.Now().UnixMilli())
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+}
+
+func ownInputWithin(d time.Duration) bool {
+	now, _, _ := procGetTickCount.Call()
+	own := ownInput.Load()
+	return own != 0 && time.Duration(uint32(now)-own)*time.Millisecond < d
+}
+
+// buttonDown reports whether a mouse button is down.
+func buttonDown() bool {
+	for _, vk := range []uintptr{1, 2, 4} {
+		if st, _, _ := procGetAsyncKeyState.Call(vk); st&0x8000 != 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// waitForTurn waits until the person is done in the agent's window, and says
+// so on the badge meanwhile.
+func (w *WindowsDriver) waitForTurn(ctx context.Context) error {
+	left := func() time.Duration {
+		return touchPause - time.Since(time.UnixMilli(w.share.touched.Load()))
+	}
+	if left() <= 0 {
+		return nil
+	}
+	w.presence.wait(true)
+	defer w.presence.wait(false)
+	for end := time.Now().Add(userPatience); left() > 0; {
+		if time.Now().After(end) {
+			return ErrUserBusy
+		}
+		if err := sleepCtx(ctx, min(left(), 100*time.Millisecond)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func rootOwner(h uintptr) uintptr {
@@ -381,6 +443,9 @@ func (w *WindowsDriver) withFocus(ctx context.Context, fn func() error) error {
 		return ErrWindowGone
 	}
 	if !w.onLoan() {
+		if err := w.waitForTurn(ctx); err != nil {
+			return err
+		}
 		if err := waitForPause(ctx, userPatience); err != nil {
 			return err
 		}
@@ -509,6 +574,9 @@ func (w *WindowsDriver) clickShared(ctx context.Context, px, py int, button stri
 	own, gone := w.ownWindow()
 	if gone {
 		return ErrWindowGone
+	}
+	if err := w.waitForTurn(ctx); err != nil {
+		return err
 	}
 	before := appWindows()
 	if own == 0 {

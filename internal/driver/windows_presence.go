@@ -49,6 +49,7 @@ type windowsPresence struct {
 
 	takeoverPx float64
 	own        func() uintptr // the agent's window on a shared desktop
+	waiting    bool           // a step waits for the person to stop
 }
 
 // news is something that sends a swell around the frame.
@@ -133,6 +134,17 @@ func (p *windowsPresence) set(v PresenceView) {
 	}
 	p.mu.Unlock()
 	p.poke()
+}
+
+// wait shows that a step waits for the person, until it is called with false.
+func (p *windowsPresence) wait(on bool) {
+	p.mu.Lock()
+	changed := p.waiting != on
+	p.waiting = on
+	p.mu.Unlock()
+	if changed {
+		p.poke()
+	}
 }
 
 // caption changes the wording only, for a task that reports its own steps.
@@ -473,6 +485,9 @@ func (s *scene) draw(p *windowsPresence) time.Duration {
 	now := time.Now()
 	p.mu.Lock()
 	v, shownAt, idleSince := p.view, p.shownAt, p.idleSince
+	if p.waiting && v.Active {
+		v.State, v.Caption, v.Target = PresenceWaiting, "", image.Rectangle{}
+	}
 	motion, placed, clickedAt, reduced := p.motion, p.placed, p.clickedAt, p.reduced
 	clickedX, clickedY, own := p.clickedX, p.clickedY, p.own
 	heard := append([]news(nil), p.news...)
@@ -620,7 +635,7 @@ func (s *scene) drawFrame(v PresenceView, now, shownAt time.Time, heard []news, 
 	if !reduced {
 		goal := 0.5
 		switch {
-		case v.State == PresenceStopped:
+		case v.State == PresenceStopped, v.State == PresenceWaiting:
 			goal = 0.1
 		case v.Active:
 			goal = 1
