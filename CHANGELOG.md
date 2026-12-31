@@ -9,7 +9,7 @@ All notable changes to Actilo. The project follows [Semantic Versioning](https:/
 - On Linux, an error while typing no longer repeats the text that was typed.
 
 ### Added
-- Actilo controls Wayland desktops (preview): GNOME and KDE Plasma, through the desktop portal. Your desktop asks you once, shows that the screen is shared, and can end it at any time. Wayland now comes before X11. It has not been tried by hand on many desktops yet, so please report what you see.
+- Actilo controls Wayland desktops (preview): GNOME and KDE Plasma, through the desktop portal. Your desktop asks you once, shows that the screen is shared, and can end it at any time. Wayland now comes before X11. It was tested on GNOME 46 and Plasma 6.6, on desktops without a real screen, so please report what you see on yours.
 - On Wayland, Actilo can write text in any language, also when the keyboard layout does not have the characters. Such text goes through the clipboard, and text that you copied while Actilo runs is put back.
 - On Linux, Actilo reads the buttons, fields and links of the window in front, so it can click them by name and see what is risky. It works with apps that support accessibility (AT-SPI2). For other apps, clicks need your approval.
 - `ACTILO_TRUST_DESKTOP=true` allows clicks on controls that cannot be read, for a Linux desktop that holds nothing of value. The Docker sandbox sets it.

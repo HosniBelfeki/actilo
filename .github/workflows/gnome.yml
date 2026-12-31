@@ -31,7 +31,7 @@ jobs:
             gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-pipewire \
             python3-gi gir1.2-gtk-3.0 gir1.2-atspi-2.0
       - name: Let Actilo control the desktop
-        run: bash test/gnome/run.sh gnome-results
+        run: bash test/wayland/run.sh gnome gnome-results
       - name: Keep the picture and the logs
         if: always()
         uses: actions/upload-artifact@v7

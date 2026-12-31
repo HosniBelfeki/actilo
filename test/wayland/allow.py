@@ -1,6 +1,6 @@
-"""Answers the dialog of GNOME the way a user does who allows control.
+"""Answers the dialog of GNOME or KDE the way a user does who allows control.
 
-It presses the switches and then the Share button through the accessibility
+It presses the switches and then the Share or Approve button through the accessibility
 tree, writes what the dialog held, and counts how often it was shown.
 """
 import sys
@@ -33,7 +33,7 @@ def press(node):
 
 def answer(app):
     nodes = [(n, d) for n, d in walk(app)]
-    share = [n for n, _ in nodes if n.get_name() == "Share" and "button" in n.get_role_name()]
+    share = [n for n, _ in nodes if n.get_name().replace("&", "") in ("Share", "Approve") and "button" in n.get_role_name()]
     if not share or not has(share[0], Atspi.StateType.SHOWING):
         return False
     print("--- dialog", file=log)
@@ -54,7 +54,7 @@ def answer(app):
     for n, _ in nodes:
         if n.get_role_name() in ("switch", "check box", "toggle button"):
             print("now", repr(n.get_name()), has(n, Atspi.StateType.CHECKED), has(n, Atspi.StateType.PRESSED), file=log)
-    print("press Share", press(share[0]), file=log)
+    print("press", share[0].get_name(), press(share[0]), file=log)
     return True
 
 

@@ -19,7 +19,7 @@ UI changes (pill, Lens, dashboard) go in `ui/src` (TypeScript). Run `make ui` an
 
 ## Rules
 
-- When you change the Wayland driver, run `test/gnome/run.sh results` on Linux, or the GNOME workflow by hand. It lets Actilo control a real GNOME desktop without a screen.
+- When you change the Wayland driver, run `test/wayland/run.sh gnome results` and `test/wayland/run.sh kde results` on Linux. The GNOME workflow does the first one when you start it by hand. They let Actilo control a real desktop without a screen.
 - Keep dependencies minimal. The engine depends on `github.com/gorilla/websocket`, on `github.com/godbus/dbus` to read controls on Linux, and on WebView2 bindings for the Windows pill; the SDKs have no runtime dependencies.
 - Every new DSL command needs parser tests (`internal/dsl`) and a decision in the safety gate (`internal/safety`).
 - The decision lane and new checks may only make the gate stricter.

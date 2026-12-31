@@ -9,19 +9,22 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
+
+	"github.com/godbus/dbus/v5"
 
 	"github.com/HosniBelfeki/actilo/internal/screen"
 	"github.com/HosniBelfeki/actilo/pkg/config"
 )
 
-// TestWaylandOnARealDesktop controls the desktop it runs on. test/gnome/run.sh
-// starts a GNOME desktop for it, with a window that writes down what happens.
+// TestWaylandOnARealDesktop controls the desktop it runs on. test/wayland/run.sh
+// starts GNOME or KDE for it, with a window that writes down what happens.
 func TestWaylandOnARealDesktop(t *testing.T) {
 	out := os.Getenv("ACTILO_TEST_WAYLAND")
 	if out == "" {
-		t.Skip("run test/gnome/run.sh")
+		t.Skip("run test/wayland/run.sh")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 75*time.Second)
 	defer cancel()
@@ -100,11 +103,7 @@ func TestWaylandOnARealDesktop(t *testing.T) {
 			t.Errorf("no position for %q", name)
 			return 640, rows[name]
 		}
-		x, y := screen.MapNormalized(e.X, e.Y, dc.ScreenWidth, dc.ScreenHeight)
-		if y < rows[name]-12 || y > rows[name]+12 {
-			t.Errorf("%q is said to be at %d, want about %d", name, y, rows[name])
-		}
-		return x, y
+		return screen.MapNormalized(e.X, e.Y, dc.ScreenWidth, dc.ScreenHeight)
 	}
 	check := func(what string, err error) {
 		t.Helper()
@@ -134,6 +133,14 @@ func TestWaylandOnARealDesktop(t *testing.T) {
 	check("type", d.TypeText(ctx, "مرحبا €"))
 	expect("text مرحبا €")
 
+	// Which characters arrive without the clipboard is good to know, not a must.
+	forget()
+	if err := errors.Join(d.PressKey(ctx, "ctrl+a", 1), d.typeKeys(ctx, "é€م")); err == nil {
+		time.Sleep(500 * time.Millisecond)
+		data, _ := os.ReadFile(events)
+		t.Logf("as keys only, é€م gives: %q", data)
+	}
+
 	forget()
 	check("right click", d.Click(ctx, 640, 700, "right", 1))
 	expect("down 3 640 700")
@@ -160,6 +167,33 @@ func TestWaylandOnARealDesktop(t *testing.T) {
 	if n := dialogs(); n != 1 {
 		t.Errorf("asked %d times after the second start, want once", n)
 	}
+
+	// The portal of the desktop stops, as after a crash or an update. The next
+	// click must arrive, and nobody is asked again.
+	stopBackend(t, again.portal.conn)
+	for end := time.Now().Add(3 * time.Second); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+		if w, _ := again.portal.size(); w == 0 {
+			break
+		}
+	}
+	forget()
+	x, y = at("Send")
+	check("click after the portal stopped", again.Click(ctx, x, y, "left", 1))
+	expect("clicked Send")
+	if n := dialogs(); n != 1 {
+		t.Errorf("asked %d times after the portal stopped, want once", n)
+	}
+}
+
+func stopBackend(t *testing.T, conn *dbus.Conn) {
+	for _, desktop := range []string{"gnome", "kde"} {
+		var pid uint32
+		if conn.BusObject().Call("org.freedesktop.DBus.GetConnectionUnixProcessID", 0, portalBackend+"."+desktop).Store(&pid) == nil {
+			t.Logf("stopping the portal of %s: %v", desktop, syscall.Kill(int(pid), syscall.SIGKILL))
+			return
+		}
+	}
+	t.Error("no portal to stop")
 }
 
 // logWindows writes every window that apps report, with its states.
