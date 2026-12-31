@@ -21,9 +21,9 @@ The cursor is the agent. The icon is a soft 3D clay cursor in Signal lime on an 
 | `favicon.svg` | 16 to 32 px: a flat lime cursor on Ink, no click marks and no shading |
 | `actilo-wordmark-dark.svg` | Icon and name on dark grounds |
 | `actilo-wordmark-light.svg` | Icon and name on light grounds (the i dot keeps a thin Ink ring) |
-| `actilo-social-card.svg` | 1280 x 640 social preview (export to PNG for GitHub) |
+| `social-card.html` | 1280 x 640 social preview, drawn with the styles of the app. `make social-card` exports it to `site/assets/actilo-social-card.png` |
 
-All of them are generated from one source, so they always match. Keep clear space around the icon of one quarter of its width. Do not recolor, stretch, rotate or redraw the cursor. Below 48 px use `favicon.svg`: the clay shading and the click marks need room to read.
+The logo files are generated from one source, so they always match. Keep clear space around the icon of one quarter of its width. Do not recolor, stretch, rotate or redraw the cursor. Below 48 px use `favicon.svg`: the clay shading and the click marks need room to read.
 
 ## Colors
 

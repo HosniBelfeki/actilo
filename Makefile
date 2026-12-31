@@ -1,4 +1,4 @@
-.PHONY: test race vet lint build build-windows ui docker-build docker-up docker-test sdk-test site clean demo-gif
+.PHONY: test race vet lint build build-windows ui docker-build docker-up docker-test sdk-test site clean demo-gif social-card
 
 test:
 	go test -v ./...
@@ -54,3 +54,7 @@ demo-gif:
 	ffmpeg -v error -y -framerate 12 -i docs/media/demo/frames/f%04d.png -vf "scale=800:-1:flags=lanczos,palettegen=max_colors=256:stats_mode=full" docs/media/demo/palette.png
 	ffmpeg -v error -y -framerate 12 -i docs/media/demo/frames/f%04d.png -i docs/media/demo/palette.png -filter_complex "[0:v]scale=800:-1:flags=lanczos[v];[v][1:v]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle" -loop 0 docs/media/actilo-pill-lens.gif
 	rm -rf docs/media/demo/frames docs/media/demo/palette.png
+
+# The picture that shows when someone shares the project. Needs Chrome.
+social-card:
+	"$(CHROME)" --headless=new --disable-gpu --hide-scrollbars --allow-file-access-from-files --window-size=1280,640 --virtual-time-budget=3000 --screenshot="$(CURDIR)/site/assets/actilo-social-card.png" "file:///$(CURDIR)/brand/social-card.html"
