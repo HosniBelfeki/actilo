@@ -348,7 +348,12 @@ body.standalone .glass-pill {
 .ask-head { display: flex; align-items: center; gap: 10px; font: 600 14px var(--gd-font-display); }
 .ask-head svg { width: 22px; height: 22px; fill: none; stroke: #fbbf24; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 8px rgba(251, 191, 36, 0.6)); }
 .ask p { margin: 0; font-size: 13px; color: var(--lg-ink-2); user-select: text; }
-.ask code { justify-self: start; max-width: 100%; padding: 3px 10px; border-radius: 999px; font: 12px var(--gd-mono); color: #fff; background: rgba(255, 255, 255, 0.12); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The whole command is shown: nobody can approve what is cut off. */
+.ask code { justify-self: start; max-width: 100%; box-sizing: border-box; max-height: 180px; overflow-y: auto; padding: 6px 12px; border-radius: 12px; font: 12px/1.5 var(--gd-mono); color: #fff; background: rgba(255, 255, 255, 0.12); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.question .ask-head svg { stroke: #bef264; filter: none; flex: none; }
+.question .search { width: 100%; margin: 4px 0 0; }
+.options { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.options .btn { min-width: 0; height: auto; min-height: 36px; padding: 8px 16px; text-align: left; }
 .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
 .btn {
   height: 36px;

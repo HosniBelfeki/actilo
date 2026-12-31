@@ -94,7 +94,7 @@
       "required": ["ts", "type"],
       "properties": {
         "ts": { "type": "string", "format": "date-time" },
-        "type": { "type": "string", "enum": ["state", "caption", "action", "preview", "instant", "companion", "confirm_request", "safety_blocked", "frame", "error", "done"] },
+        "type": { "type": "string", "enum": ["state", "caption", "action", "preview", "instant", "companion", "confirm_request", "question", "question_closed", "safety_blocked", "frame", "error", "done"] },
         "state": { "$ref": "#/$defs/RunState" },
         "turn": { "type": "integer" },
         "message": { "type": "string" },

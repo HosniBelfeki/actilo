@@ -12,7 +12,7 @@ import { Live } from "../core/live.ts";
 import { Voice } from "../core/voice.ts";
 import { Speaker } from "../core/speaker.ts";
 
-type Sheet = "none" | "mode" | "more" | "model" | "ask" | "result" | "talk";
+type Sheet = "none" | "mode" | "more" | "model" | "ask" | "question" | "result" | "talk";
 interface ProviderInfo { id: string; name: string; ready: boolean; needs_key?: boolean; key_env?: string; key_url?: string }
 interface ModelInfo { id: string; name?: string; vision?: boolean }
 
@@ -28,6 +28,7 @@ const ICON: Record<string, string> = {
   dashboard: '<rect x="3" y="3.5" width="14" height="13" rx="3"/><path d="M3 8h14M8 8v8.5"/>',
   erase: '<path d="M4.5 6h11M8 6V4.5h4V6M6 6l.8 10h6.4L14 6"/>',
   power: '<path d="M10 3v6.5"/><path d="M6.2 5.6a6 6 0 1 0 7.6 0"/>',
+  ask: '<path d="M4 4.5h12v8.5H9.5L6 16v-3H4Z"/><path d="M8.5 7.6a1.6 1.6 0 1 1 2 1.6c-.4.1-.5.4-.5.8M10 11.4v.1"/>',
   shield: '<path d="M10 3 4.5 5v4.5c0 3.4 2.3 6.2 5.5 7.5 3.2-1.3 5.5-4.1 5.5-7.5V5L10 3Z"/>',
   eye: '<path d="M2.5 10c1.8-3.4 4.3-5 7.5-5s5.7 1.6 7.5 5c-1.8 3.4-4.3 5-7.5 5s-5.7-1.6-7.5-5Z"/><circle cx="10" cy="10" r="2.2"/>',
   download: '<path d="M10 3.5v8.5M6.5 8.8 10 12.3l3.5-3.5M4 15.5h12"/>',
@@ -74,6 +75,7 @@ let mode: Mode = "drive";
 let running = false;
 let sheet: Sheet = "none";
 let confirmId: string | null = null;
+let questionOpen = false;
 let sheetTimer = 0;
 let stateTimer = 0;
 let lastGoal = "";
@@ -99,7 +101,7 @@ new ResizeObserver(fit).observe(app);
 function setState(key: string, detail = ""): void {
   app.dataset.state = key === "offline" ? "idle" : key;
   const text = oneLine(detail) || LABEL[key] || "";
-  input.placeholder = running ? "Type to steer, or say stop" : "Ask Actilo";
+  input.placeholder = questionOpen ? "Type your answer" : running ? "Type to steer, or say stop" : "Ask Actilo";
   orb.title = text ? `Actilo · ${text}` : "Actilo · drag to move";
   showStatus(key === "idle" ? "" : text);
   clearTimeout(stateTimer);
@@ -481,7 +483,7 @@ function keyForm(p: ProviderInfo, note: HTMLElement): { row: HTMLElement; input:
 function showAsk(ev: AgentEvent): void {
   confirmId = ev.confirm_id ?? null;
   void speaker.say(ev.message ? `Approval needed. ${ev.message}` : "Approval needed.");
-  const seconds = 30;
+  const seconds = Number(ev.meta?.seconds) || 30;
   const allow = h("button", { class: "btn primary", text: "Allow" });
   const deny = h("button", { class: "btn", text: "Deny" });
   allow.addEventListener("click", () => answer(true));
@@ -493,11 +495,39 @@ function showAsk(ev: AgentEvent): void {
     ev.command ? h("code", { text: ev.command }) : null,
     h("div", { class: "actions" }, deny, allow),
     timer);
+  // Enter must not approve a command that nobody read.
+  const mustRead = /^(run|read|write)\b/.test(ev.command ?? "");
   openSheet("ask", box);
   (timer.firstElementChild as HTMLElement).style.animationDuration = `${seconds}s`;
   sheetTimer = window.setTimeout(() => { if (sheet === "ask") closeSheet(); }, seconds * 1000);
   if (isDesktop) host.focus();
-  allow.focus();
+  (mustRead ? deny : allow).focus();
+}
+
+/** A question from the agent. Any text in the main field is the answer too. */
+function showQuestion(ev: AgentEvent): void {
+  questionOpen = true;
+  input.placeholder = "Type your answer";
+  const text = ev.message ?? "";
+  void speaker.say(text);
+  const reply = (words: string) => {
+    engine.steer(words);
+    closeSheet();
+    if (isDesktop) host.release();
+  };
+  const options = (Array.isArray(ev.meta?.options) ? ev.meta.options : []).map((o) => {
+    const b = h("button", { class: "btn", text: String(o) });
+    b.addEventListener("click", () => reply(String(o)));
+    return b;
+  });
+  const free = h("input", { class: "search", type: "text", placeholder: options.length ? "Or type another answer" : "Type your answer", "aria-label": "Your answer" }) as HTMLInputElement;
+  free.addEventListener("keydown", (e) => { if (e.key === "Enter" && free.value.trim()) reply(free.value.trim()); });
+  openSheet("question", h("div", { class: "ask question", role: "dialog", "aria-label": "Question" },
+    h("div", { class: "ask-head" }, svg("ask"), text),
+    options.length ? h("div", { class: "options" }, ...options) : null,
+    free));
+  if (isDesktop) host.focus();
+  free.focus();
 }
 
 function answer(allow: boolean): void {
@@ -551,7 +581,7 @@ engine.on("state", (ev: AgentEvent) => {
   if (ev.state === "running" || ev.state === "awaiting_review") setRunning(true);
   if (ev.state === "completed" || ev.state === "stopped" || ev.state === "error" || ev.state === "idle") {
     setRunning(false);
-    if (sheet === "ask") closeSheet();
+    if (sheet === "ask" || sheet === "question") closeSheet();
     if (ev.state === "error") {
       setState("error", ev.message ?? "Something went wrong");
       void speaker.say(ev.message ? `I stopped. ${ev.message}` : "I stopped.");
@@ -568,6 +598,11 @@ engine.on("companion", (ev: AgentEvent) => {
 });
 
 engine.on("confirm_request", (ev: AgentEvent) => showAsk(ev));
+engine.on("question", (ev: AgentEvent) => showQuestion(ev));
+engine.on("question_closed", () => {
+  questionOpen = false;
+  if (sheet === "question") closeSheet();
+});
 
 engine.on("done", (ev: AgentEvent) => {
   const msg = ev.message ?? "";
@@ -610,7 +645,7 @@ engine.on("ui_trigger", (kind: string) => {
 
 setInterval(() => {
   renderMeta();
-  if (running && Date.now() - lastEventAt > 20000 && sheet !== "ask") {
+  if (running && Date.now() - lastEventAt > 20000 && sheet !== "ask" && !questionOpen) {
     showStatus("Still waiting for the model… Esc Esc to cancel");
   }
 }, 1000);

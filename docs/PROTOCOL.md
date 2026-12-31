@@ -27,6 +27,11 @@ Clients (the dashboard, the floating pill, the SDKs, your own tools) control the
 | `POST /api/routines/run` | `{name}` | `202`, or `409` if a run is active |
 | `POST /api/instant` | `{text}` | `{matched, plan}`. Matches only, runs nothing. |
 | `POST /api/voice` | `{wav_b64}` | run a spoken request (16 kHz mono WAV) |
+| `GET /api/providers` | | `{current, providers}`: which providers have a key, and where to create one (no key values) |
+| `GET /api/models?provider=` | | the models that a provider offers |
+| `POST /api/model` | `{provider, model}` | switch the model for the next task |
+| `POST /api/key` | `{provider, key}` | check a key with its provider, save it in `~/.actilo/.env` and use it. From this computer only |
+| `GET /api/update` | | `{current, latest, url}`; `latest` is empty when there is nothing newer |
 | `GET /api/live` | WebSocket | a live conversation: binary messages are 16-bit mono PCM (16 kHz to Actilo, 24 kHz back), text messages are `{type, text}` with `ready`, `you`, `actilo`, `turn_end`, `interrupted` or `ended`. One at a time |
 | `GET /api/events` | | Server-Sent Events, one JSON event per `data:` line |
 | `POST /api/quit` | `{}` | Pilot only: stop the run and quit Actilo |
@@ -54,6 +59,7 @@ Engine to client:
 | `preview` | Dry run: the command that would have run, and whether it would ask first |
 | `companion` | Actilo Lens update: `meta.state` (idle, listening, thinking, working, approval, dry_run, guide, error, done, handoff), `message` is the caption, `x`/`y` the target when `meta.has_target` is true |
 | `confirm_request` | Approval needed; answer with `confirm` and the `confirm_id` |
+| `question` | The agent asks the user something: `message` is the question, `meta.options` the answers to pick from (may be empty). Answer with `steer`. `question_closed` follows |
 | `safety_blocked` | The gate or the mode refused a command |
 | `frame` | A new observation was captured |
 | `error`, `done` | Failure, or the final summary |

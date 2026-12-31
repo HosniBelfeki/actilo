@@ -32,6 +32,7 @@ const speedGroup = $("speeds");
 const confirmCard = $("confirm");
 const confirmReason = $("confirm-reason");
 const confirmCmd = $("confirm-cmd");
+const questionCard = $("question");
 const ctxBox = $("context");
 const readyList = $("readiness");
 const routineList = $("routines");
@@ -146,7 +147,7 @@ engine.on("*", (ev) => {
             if (ev.meta?.has_target && typeof ev.x === "number" && typeof ev.y === "number")
                 lens.moveTo(ev.x / 1000, ev.y / 1000);
             lens.setState(st, ev.message ?? "");
-            if (st === "approval")
+            if (st === "approval" && !ev.message?.startsWith("Question"))
                 lens.countdown(30000);
             return;
         }
@@ -156,8 +157,15 @@ engine.on("*", (ev) => {
             confirmReason.textContent = ev.message || "This step needs your approval.";
             confirmCmd.textContent = ev.command ?? "";
             confirmCard.hidden = false;
-            $("allow").focus();
+            // Enter must not approve a command that nobody read.
+            $(/^(run|read|write)\b/.test(ev.command ?? "") ? "deny" : "allow").focus();
             break;
+        case "question":
+            showQuestion(ev);
+            break;
+        case "question_closed":
+            questionCard.hidden = true;
+            return;
         case "action":
             if (/^(click|doubleclick|rightclick|click_element)\b/.test(ev.command ?? ""))
                 lens.press();
@@ -179,14 +187,27 @@ function setState(st) {
     stopBtn.disabled = !running;
     input.placeholder = running ? "Type to steer the running task" : "Ask Actilo to do something";
     if (!running)
-        confirmCard.hidden = true;
+        confirmCard.hidden = questionCard.hidden = true;
+}
+/** A question from the agent: pick an answer, or type one in the field below. */
+function showQuestion(ev) {
+    void speaker.say(ev.message ?? "");
+    const options = (Array.isArray(ev.meta?.options) ? ev.meta.options : []).map((o) => {
+        const b = h("button", { class: "btn", text: String(o) });
+        b.addEventListener("click", () => engine.steer(String(o)));
+        return b;
+    });
+    questionCard.replaceChildren(h("div", { class: "confirm-title", text: ev.message ?? "" }), h("div", { class: "confirm-reason", text: options.length ? "Pick one, or type another answer below." : "Type your answer below." }), h("div", { class: "confirm-actions" }, ...options));
+    questionCard.hidden = false;
+    input.placeholder = "Type your answer";
+    input.focus();
 }
 function row(k, v) {
     return h("div", { class: "kv" }, h("span", { text: k }), h("b", { text: v }));
 }
 const LABELS = {
     state: "State", caption: "Says", action: "Did", preview: "Would do", instant: "Instant",
-    confirm_request: "Asked", safety_blocked: "Blocked", error: "Error", done: "Done",
+    confirm_request: "Asked", question: "Asks", safety_blocked: "Blocked", error: "Error", done: "Done",
 };
 function addTimeline(ev) {
     const tag = h("span", { class: `tag tag-${ev.type}`, text: LABELS[ev.type] ?? ev.type });

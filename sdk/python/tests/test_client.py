@@ -36,6 +36,7 @@ class Engine(BaseHTTPRequestHandler):
                 {"type": "init", "state": "idle"},
                 {"type": "action", "command": "click_element 1"},
                 {"type": "confirm_request", "confirm_id": "cfm-7", "command": "click_element 6"},
+                {"type": "question", "message": "Which one?", "meta": {"options": ["A", "B"]}},
                 {"type": "done", "message": "Finished"},
             ):
                 self.wfile.write(b": ping\n\n")
@@ -98,6 +99,14 @@ class ClientTest(unittest.TestCase):
     def test_unreachable(self):
         with self.assertRaises(ActiloError):
             Actilo("http://127.0.0.1:9", timeout=1).health()
+
+    def test_questions(self):
+        client = Actilo(self.base)
+        client.run_and_wait("pick one", on_question=lambda ev: ev["meta"]["options"][1])
+        client.run_and_wait("pick one")
+        notes = [body["note"] for method, path, _, body in Engine.seen if path == "/api/steer"]
+        self.assertEqual(notes[0], "B")
+        self.assertIn("Nobody can answer", notes[1])
 
 
 if __name__ == "__main__":

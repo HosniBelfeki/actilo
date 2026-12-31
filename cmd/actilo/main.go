@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"flag"
@@ -17,6 +18,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -44,7 +46,7 @@ import (
 )
 
 // version is set at build time with -ldflags "-X main.version=...".
-var version = "0.4.0"
+var version = "0.5.0"
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -193,6 +195,8 @@ func cmdRun(ctx context.Context, args []string) error {
 			case "confirm_request":
 				fmt.Printf("[confirm] %s (%s): denied. Approve risky steps in the HUD or the pill (actilo serve, actilo pilot)\n", ev.Command, ev.Message)
 				engine.ResolveConfirm(ev.ConfirmID, false)
+			case "question":
+				engine.Steer(readAnswer(os.Stdin, ev))
 			case "safety_blocked":
 				fmt.Printf("[blocked] %s: %s\n", ev.Command, ev.Message)
 			case "preview":
@@ -203,6 +207,9 @@ func cmdRun(ctx context.Context, args []string) error {
 		}
 	}()
 
+	if st, err := os.Stdin.Stat(); err != nil || st.Mode()&os.ModeCharDevice == 0 {
+		engine.SetUnattended(true) // a script: nobody reads a question
+	}
 	res, err := engine.Run(ctx, goal)
 	if err != nil {
 		return err
@@ -210,6 +217,26 @@ func cmdRun(ctx context.Context, args []string) error {
 	fmt.Printf("Done [%s]: %s  (%d turns, %d actions, %s)\n",
 		res.State, res.Summary, res.Turns, res.ActionsRun, res.Duration.Round(1e6))
 	return nil
+}
+
+// readAnswer asks a question of the agent in the terminal. A number picks one
+// of the answers offered.
+func readAnswer(in io.Reader, ev agent.Event) string {
+	fmt.Printf("[question] %s\n", ev.Message)
+	options, _ := ev.Meta["options"].([]string)
+	for i, o := range options {
+		fmt.Printf("  %d. %s\n", i+1, o)
+	}
+	fmt.Print("> ")
+	line, _ := bufio.NewReader(in).ReadString('\n')
+	line = strings.TrimSpace(line)
+	if n, err := strconv.Atoi(line); err == nil && n >= 1 && n <= len(options) {
+		return options[n-1]
+	}
+	if line == "" {
+		return "No answer. Decide yourself if it can be undone."
+	}
+	return line
 }
 
 func cmdServe(ctx context.Context, args []string) error {
@@ -252,7 +279,7 @@ func cmdPilot(ctx context.Context, args []string) error {
 		return err
 	}
 	if envErr == nil && cfg.Provider == config.ProviderMock {
-		fmt.Printf("No model key found: Actilo runs the offline demo model.\nAdd your key to %s, then restart Actilo.\n", envPath)
+		fmt.Printf("No model key found: Actilo runs the offline demo model.\nPaste a key in the pill, or add it to %s and restart Actilo.\n", envPath)
 	}
 	cfg = applySavedModel(cfg, fs)
 	if !flagSet(fs, "listen") && usesDefaultPort(cfg.ListenAddr) {
@@ -681,6 +708,9 @@ func cmdPrivacy(args []string) error {
 	pol := egress.FromEnv(readiness.PlannerURL(cfg), readiness.DeciderURL(cfg))
 	fmt.Println("What leaves this computer when Actilo runs")
 	fmt.Println()
+	if cfg.Commands && cfg.Provider != config.ProviderMock {
+		defer fmt.Println("  Commands and files: Actilo runs a command or reads a file only after you approve it. The result then goes to the model.\n    Turn both off with ACTILO_COMMANDS=off.")
+	}
 	if cfg.Provider == config.ProviderMock {
 		fmt.Println("  Nothing. The offline demo model runs locally.")
 	} else {

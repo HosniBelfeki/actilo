@@ -12,6 +12,7 @@ PROTOCOL_VERSION = "1"
 MODES = ("drive", "background", "guide", "dry-run")
 SPEEDS = ("fast", "balanced", "deliberate")
 _TERMINAL = {"stopped", "error"}
+_NO_ANSWER = "Nobody can answer here. Take the choice that can be undone, or stop and say what has to be decided."
 
 
 class ActiloError(RuntimeError):
@@ -147,11 +148,13 @@ class Actilo:
         self,
         goal: str,
         on_confirm: Optional[Callable[[dict], bool]] = None,
-        timeout: float = 300.0,
+        timeout: float = 900.0,
+        on_question: Optional[Callable[[dict], str]] = None,
     ) -> dict:
         """Run a goal and return the final event (``done``, or a ``state``
         event for stopped/error). Confirmation requests go to ``on_confirm``;
-        without it every confirmation is denied."""
+        without it every confirmation is denied. Questions go to
+        ``on_question``, which returns the answer."""
         deadline = time.monotonic() + timeout
         stream = self.events(timeout=min(timeout, 30.0))
         first = next(stream, None)  # init: the stream is open before the run starts
@@ -170,6 +173,14 @@ class Actilo:
                     except Exception:  # a failing callback denies, never allows
                         allow = False
                 self.confirm(ev["confirm_id"], allow)
+            elif kind == "question":
+                answer = ""
+                if on_question is not None:
+                    try:
+                        answer = str(on_question(ev) or "")
+                    except Exception:  # a failing callback gives no answer
+                        answer = ""
+                self.steer(answer or _NO_ANSWER)
             elif kind == "done":
                 return ev
             elif kind == "state" and ev.get("state") in _TERMINAL:
