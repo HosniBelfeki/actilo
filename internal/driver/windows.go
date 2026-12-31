@@ -435,6 +435,9 @@ func (w *WindowsDriver) Elements(ctx context.Context, redactPasswords bool) ([]E
 		return nil, ErrWindowGone
 	}
 	var in []uintptr
+	if own != 0 && !responds(own) {
+		return nil, ErrControlsUnread
+	}
 	if own != 0 {
 		if userElsewhere(own) {
 			w.unminimize(own)

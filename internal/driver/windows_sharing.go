@@ -436,6 +436,14 @@ func controlWindows(own uintptr) []uintptr {
 	return out
 }
 
+// responds reports whether an app still handles what is sent to its window. A
+// frozen one would hold up everything that waits for its answer.
+func responds(h uintptr) bool {
+	var res uintptr
+	ok, _, _ := procSendMsgTimeoutW.Call(h, 0, 0, 0, smtoAbortIfHung, 2500, uintptr(unsafe.Pointer(&res))) // WM_NULL
+	return ok != 0
+}
+
 // withFocus runs fn with the agent's window in front. When the person works
 // elsewhere, it first waits for a pause, and afterwards puts their window and
 // their mouse back.
@@ -460,6 +468,9 @@ func (w *WindowsDriver) withFocus(ctx context.Context, fn func() error) error {
 	}
 	if own == 0 {
 		return ErrNoWindow
+	}
+	if !responds(own) {
+		return ErrNotResponding
 	}
 	if err := w.borrow(ctx, own); err != nil {
 		return err
@@ -613,6 +624,9 @@ func (w *WindowsDriver) clickShared(ctx context.Context, px, py int, button stri
 	own, gone := w.ownWindow()
 	if gone {
 		return ErrWindowGone
+	}
+	if own != 0 && !responds(own) {
+		return ErrNotResponding
 	}
 	if err := w.waitForTurn(ctx); err != nil {
 		return err
@@ -771,6 +785,9 @@ func (w *WindowsDriver) captureShared() (image.Image, error) {
 	if own == 0 || !userElsewhere(own) {
 		return captureScreen()
 	}
+	if !responds(own) {
+		return nil, ErrNotResponding
+	}
 	w.unminimize(own)
 	w.wake(own)
 	if !userElsewhere(own) {
@@ -858,9 +875,29 @@ func covered(own uintptr) bool {
 	return true
 }
 
-// printWindow asks an app for the picture of its window, also when another
-// window covers it. It returns nil when the app gives none.
+// printWindow is askForPicture with an end. An app that freezes in the middle
+// keeps only its own request waiting.
 func printWindow(h uintptr) (*image.RGBA, image.Rectangle) {
+	type answer struct {
+		pic *image.RGBA
+		at  image.Rectangle
+	}
+	ch := make(chan answer, 1)
+	go func() {
+		pic, at := askForPicture(h)
+		ch <- answer{pic, at}
+	}()
+	select {
+	case a := <-ch:
+		return a.pic, a.at
+	case <-time.After(4 * time.Second):
+		return nil, image.Rectangle{}
+	}
+}
+
+// askForPicture asks an app for the picture of its window, also when another
+// window covers it. It returns nil when the app gives none.
+func askForPicture(h uintptr) (*image.RGBA, image.Rectangle) {
 	var rc winRect
 	if ok, _, _ := procGetWindowRect.Call(h, uintptr(unsafe.Pointer(&rc))); ok == 0 {
 		return nil, image.Rectangle{}

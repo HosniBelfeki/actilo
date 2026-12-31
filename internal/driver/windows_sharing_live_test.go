@@ -32,7 +32,8 @@ class TestApp : Form {
         Text = title; StartPosition = FormStartPosition.Manual; Bounds = at; BackColor = back;
         var menu = new MenuStrip(); var file = new ToolStripMenuItem("File"); var export = new ToolStripMenuItem("Export");
         export.Click += delegate { Note("export"); };
-        file.DropDownItems.Add(export); menu.Items.Add(file); Controls.Add(menu); MainMenuStrip = menu;
+        var freeze = new ToolStripMenuItem("Freeze"); freeze.Click += delegate { Note("frozen"); System.Threading.Thread.Sleep(9000); Note("back"); };
+        file.DropDownItems.Add(export); file.DropDownItems.Add(freeze); menu.Items.Add(file); Controls.Add(menu); MainMenuStrip = menu;
         var name = new TextBox { Location = new Point(30, 60), Width = 260, AccessibleName = "Customer" };
         name.TextChanged += delegate { Note("text " + name.Text); };
         var save = new Button { Text = "Save order", Location = new Point(30, 110), Size = new Size(140, 40) };
@@ -324,6 +325,31 @@ func TestLiveSharedDesktop(t *testing.T) {
 	if strings.Contains(user.lines(), "text") {
 		t.Errorf("text went to the person's window: %q", user.lines())
 	}
+
+	// A frozen app does not freeze the agent.
+	click("File")
+	click("Freeze")
+	work.wants("frozen")
+	frozen := time.Now()
+	if _, err := d.Capture(ctx); !errors.Is(err, ErrNotResponding) {
+		t.Errorf("a picture of a frozen app: %v", err)
+	}
+	if err := d.PressKey(ctx, "tab", 1); !errors.Is(err, ErrNotResponding) {
+		t.Errorf("a key for a frozen app: %v", err)
+	}
+	if took := time.Since(frozen); took > 7*time.Second {
+		t.Errorf("it took %s to notice", took)
+	}
+	for range 120 {
+		if strings.Contains(work.lines(), "back") {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if _, err := d.Capture(ctx); err != nil {
+		t.Errorf("after it came back: %v", err)
+	}
+	activate(user.hwnd)
 
 	// The person puts the window away: it still works, and stays behind.
 	_, _, _ = procShowWindowFocus.Call(work.hwnd, 6)

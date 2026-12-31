@@ -49,6 +49,8 @@ var (
 	// ErrNoWindow means keys without a window to send them to. The window in
 	// front is the person's.
 	ErrNoWindow = errors.New("you have no window yet. Open an app or a url, click in a window, or pick one with desktop_windows, and then type")
+	// ErrNotResponding means that the app of the agent's window is frozen.
+	ErrNotResponding = errors.New("the app in your window does not respond. Wait a few seconds and try again, or tell the user that it is frozen. Work that was not saved there may be lost if it is closed")
 	// ErrWindowGone means the agent's window was closed.
 	ErrWindowGone = errors.New("your window was closed. Pick another one with desktop_windows, or open the app again")
 )
