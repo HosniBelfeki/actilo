@@ -580,6 +580,17 @@ func TestTextKind(t *testing.T) {
 	}
 }
 
+// only returns the events of one kind.
+func only(kind string, events []string) []string {
+	var out []string
+	for _, e := range events {
+		if strings.HasPrefix(e, kind+" ") {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
 func TestWaylandReleasesWhatItPressed(t *testing.T) {
 	f, start := fakeWayland(t)
 	d := start()
@@ -592,12 +603,14 @@ func TestWaylandReleasesWhatItPressed(t *testing.T) {
 	if err := d.Drag(ctx, 10, 10, 900, 800, "left"); err == nil {
 		t.Error("a stopped drag reported no error")
 	}
-	if ev := f.taken(); ev[len(ev)-1] != "button 272 0" {
-		t.Errorf("the button is still down: %q", ev)
+	// The simulated portal answers calls side by side, so a last move can be
+	// written down after the release. Only the button events count here.
+	if ev, want := only("button", f.taken()), []string{"button 272 1", "button 272 0"}; !reflect.DeepEqual(ev, want) {
+		t.Errorf("button events = %q, want %q", ev, want)
 	}
 	stopped, stop := context.WithCancel(context.Background())
 	stop()
-	if err := d.TypeText(stopped, "secret words"); err == nil || strings.Contains(err.Error(), "secret") || len(f.taken()) != 0 {
+	if err := d.TypeText(stopped, "secret words"); err == nil || strings.Contains(err.Error(), "secret") || len(only("key", f.taken())) != 0 {
 		t.Errorf("typing after a stop: %v", err)
 	}
 	f.set(func() { f.fail = "key" })
