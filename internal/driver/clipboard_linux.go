@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"slices"
 	"time"
 
 	"github.com/godbus/dbus/v5"
@@ -45,17 +46,23 @@ func (p *portal) offer(ctx context.Context, text string) error {
 
 // clipboardNow returns the text on the clipboard, to put it back later. It is
 // "" when there is none, or something else than text.
+//
+// It only reads what the desktop announced. The portal of GNOME 46 crashes when
+// someone reads an empty clipboard, and takes the session with it.
 func (p *portal) clipboardNow(ctx context.Context) string {
 	p.mu.Lock()
-	conn, session, owner, offered := p.conn, p.session, p.owner, p.offered
+	conn, session, owner, offered, kind := p.conn, p.session, p.owner, p.offered, p.readable
 	p.mu.Unlock()
 	if owner {
 		return offered
 	}
+	if kind == "" {
+		return ""
+	}
 	ctx, cancel := context.WithTimeout(ctx, time.Second)
 	defer cancel()
 	var fd dbus.UnixFD
-	if conn.Object(portalName, portalPath).CallWithContext(ctx, portalClipboard+".SelectionRead", 0, session, clipboardText[0]).Store(&fd) != nil {
+	if conn.Object(portalName, portalPath).CallWithContext(ctx, portalClipboard+".SelectionRead", 0, session, kind).Store(&fd) != nil {
 		return ""
 	}
 	f := os.NewFile(uintptr(fd), "clipboard")
@@ -76,6 +83,21 @@ func (p *portal) clipboardNow(ctx context.Context) string {
 	}
 }
 
+// textKind picks the kind of text to read from a list of MIME types, or "".
+// GNOME 46 puts the list in a structure, against the documentation.
+func textKind(list any) string {
+	if in, ok := list.([]any); ok && len(in) == 1 {
+		list = in[0]
+	}
+	kinds, _ := list.([]string)
+	for _, kind := range clipboardText {
+		if slices.Contains(kinds, kind) {
+			return kind
+		}
+	}
+	return ""
+}
+
 // clipboardSignal answers an app that wants the offered text.
 func (p *portal) clipboardSignal(conn *dbus.Conn, session dbus.ObjectPath, sig *dbus.Signal) {
 	if len(sig.Body) < 2 || sig.Body[0] != session {
@@ -85,8 +107,9 @@ func (p *portal) clipboardSignal(conn *dbus.Conn, session dbus.ObjectPath, sig *
 	case portalClipboard + ".SelectionOwnerChanged":
 		options, _ := sig.Body[1].(map[string]dbus.Variant)
 		mine, _ := options["session_is_owner"].Value().(bool)
+		kind := textKind(options["mime_types"].Value())
 		p.mu.Lock()
-		p.owner = mine
+		p.owner, p.readable = mine, kind
 		p.mu.Unlock()
 	case portalClipboard + ".SelectionTransfer":
 		if len(sig.Body) < 3 {

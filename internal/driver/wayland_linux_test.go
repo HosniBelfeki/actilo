@@ -39,12 +39,15 @@ type fakePortal struct {
 	shotFile string
 	fail     string // a notify method that fails
 	pipes    []*os.File
-	noClip   bool   // the user did not allow the clipboard
-	clip     string // what another app put on the clipboard, "" for nothing
-	deaf     bool   // the app in front does not paste
-	history  bool   // a clipboard history reads all new text
-	mine     bool   // Actilo owns the clipboard
+	writing  map[uint32]*os.File // clipboard transfers that are not done
+	noClip   bool                // the user did not allow the clipboard
+	clip     string              // what another app put on the clipboard, "" for nothing
+	deaf     bool                // the app in front does not paste
+	history  bool                // a clipboard history reads all new text
+	mine     bool                // Actilo owns the clipboard
 	serial   uint32
+	crashes  int      // how often an empty clipboard was read, which stops GNOME's portal
+	restart  bool     // the portal was restarted and forgot the session
 	pasted   []string // what the app in front read
 	read     []string // what the clipboard history read
 }
@@ -85,6 +88,19 @@ func (f fakeRemote) Start(sender dbus.Sender, _ dbus.ObjectPath, _ string, opts 
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.starts++
+	f.restart = false
+	if f.clip != "" {
+		defer func(session dbus.ObjectPath) {
+			think := f.think
+			go func() {
+				time.Sleep(think)
+				type list struct{ Kinds []string } // as GNOME 46 sends it
+				_ = f.conn.Emit(portalPath, portalClipboard+".SelectionOwnerChanged", session, map[string]dbus.Variant{
+					"mime_types": dbus.MakeVariant(list{[]string{"text/html", "UTF8_STRING"}}), "session_is_owner": dbus.MakeVariant(false),
+				})
+			}()
+		}(f.session)
+	}
 	type stream struct {
 		Node  uint32
 		Props map[string]dbus.Variant
@@ -101,6 +117,9 @@ func (f fakeRemote) Start(sender dbus.Sender, _ dbus.ObjectPath, _ string, opts 
 func (f fakeRemote) note(method string, args ...any) *dbus.Error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.restart {
+		return dbus.NewError("org.freedesktop.DBus.Error.AccessDenied", []any{"Invalid session"})
+	}
 	if f.fail == method {
 		return dbus.MakeFailedError(errors.New("refused"))
 	}
@@ -154,10 +173,11 @@ func (f fakeClipboard) SetSelection(dbus.ObjectPath, opts) *dbus.Error {
 	return nil
 }
 
-func (f fakeClipboard) SelectionRead(dbus.ObjectPath, string) (dbus.UnixFD, *dbus.Error) {
+func (f fakeClipboard) SelectionRead(_ dbus.ObjectPath, kind string) (dbus.UnixFD, *dbus.Error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if f.clip == "" {
+	if f.clip == "" || kind != "UTF8_STRING" {
+		f.crashes++
 		return 0, dbus.MakeFailedError(errors.New("nothing there"))
 	}
 	r, w, err := os.Pipe()
@@ -175,10 +195,9 @@ func (f fakeClipboard) SelectionWrite(_ dbus.ObjectPath, serial uint32) (dbus.Un
 	if err != nil {
 		return 0, dbus.MakeFailedError(err)
 	}
-	f.set(func() { f.pipes = append(f.pipes, w) })
+	fd := w.Fd()
+	f.set(func() { f.writing[serial] = w })
 	go func() {
-		time.Sleep(20 * time.Millisecond) // until the other side has its copy
-		_ = w.Close()
 		b, _ := io.ReadAll(r)
 		_ = r.Close()
 		f.set(func() {
@@ -189,10 +208,18 @@ func (f fakeClipboard) SelectionWrite(_ dbus.ObjectPath, serial uint32) (dbus.Un
 			}
 		})
 	}()
-	return dbus.UnixFD(w.Fd()), nil
+	return dbus.UnixFD(fd), nil
 }
 
-func (f fakeClipboard) SelectionWriteDone(dbus.ObjectPath, uint32, bool) *dbus.Error { return nil }
+func (f fakeClipboard) SelectionWriteDone(_ dbus.ObjectPath, serial uint32, _ bool) *dbus.Error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if w := f.writing[serial]; w != nil {
+		_ = w.Close()
+		delete(f.writing, serial)
+	}
+	return nil
+}
 
 type fakeCast struct{ *fakePortal }
 
@@ -253,7 +280,7 @@ func fakeWayland(t *testing.T) (*fakePortal, func() *WaylandDriver) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := &fakePortal{conn: conn, devices: 3}
+	f := &fakePortal{conn: conn, devices: 3, writing: map[uint32]*os.File{}}
 	t.Cleanup(func() {
 		_ = conn.Close()
 		f.set(func() {
@@ -466,6 +493,54 @@ func TestWaylandSaysWhenNothingWasPasted(t *testing.T) {
 	err := start().TypeText(context.Background(), "sécret")
 	if err == nil || strings.Contains(err.Error(), "sécret") {
 		t.Errorf("error = %v", err)
+	}
+	f.set(func() {
+		if f.crashes != 0 {
+			t.Error("read an empty clipboard, which stops the portal of GNOME 46")
+		}
+	})
+}
+
+func TestWaylandComesBackAfterThePortalStopped(t *testing.T) {
+	f, start := fakeWayland(t)
+	d := start()
+	ctx := context.Background()
+	if err := d.Click(ctx, 1, 1, "left", 1); err != nil {
+		t.Fatal(err)
+	}
+	f.taken()
+	f.set(func() { f.restart = true })
+	if err := d.Click(ctx, 2, 2, "left", 1); err == nil {
+		t.Error("a click that did not arrive reported no error")
+	}
+	if ev := f.taken(); len(ev) != 0 {
+		t.Errorf("events after the stop: %q", ev)
+	}
+	if err := d.Click(ctx, 3, 3, "left", 1); err != nil {
+		t.Errorf("after the restart: %v", err)
+	}
+	if got, want := f.taken(), []string{"move 42 3 3", "button 272 1", "button 272 0"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("events = %q, want %q", got, want)
+	}
+	f.set(func() {
+		if want := []string{"", "token-1"}; !reflect.DeepEqual(f.tokens, want) {
+			t.Errorf("restore tokens = %q, want %q", f.tokens, want)
+		}
+	})
+}
+
+func TestTextKind(t *testing.T) {
+	for _, c := range []struct {
+		list any
+		want string
+	}{
+		{[]string{"text/html", "text/plain"}, "text/plain"},
+		{[]any{[]string{"UTF8_STRING", "text/plain;charset=utf-8"}}, "text/plain;charset=utf-8"},
+		{[]string{"image/png"}, ""}, {[]string{}, ""}, {nil, ""}, {[]any{}, ""},
+	} {
+		if got := textKind(c.list); got != c.want {
+			t.Errorf("textKind(%v) = %q, want %q", c.list, got, c.want)
+		}
 	}
 }
 

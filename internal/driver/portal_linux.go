@@ -59,8 +59,10 @@ type portal struct {
 	clipboard bool          // the user allowed the clipboard too
 	offered   string        // what Actilo put on it
 	owner     bool          // it still holds that
+	readable  string        // the kind of text another app put on it, or ""
 	taken     chan struct{} // an app read it
 	serial    int
+	unwatch   chan struct{} // closed when the session was lost
 }
 
 // portalVersion returns the version of a portal interface, or an error when
@@ -276,18 +278,22 @@ func (p *portal) start() error {
 	p.mu.Lock()
 	p.session, p.stream, p.w, p.h = session, streams[0].Node, int(size.W), int(size.H)
 	p.clipboard, p.taken = clipboard, make(chan struct{}, 8)
+	p.owner, p.offered, p.readable = false, "", ""
+	p.unwatch = make(chan struct{})
+	go p.watch(conn, session, closed, p.unwatch)
 	p.mu.Unlock()
-	go p.watch(conn, session, closed)
 	return nil
 }
 
 // watch answers apps that read the clipboard, and waits for the end of the
 // session. The user ended it, so it stays ended: the saved permission goes too,
 // and the next start asks again.
-func (p *portal) watch(conn *dbus.Conn, session dbus.ObjectPath, signals chan *dbus.Signal) {
+func (p *portal) watch(conn *dbus.Conn, session dbus.ObjectPath, signals chan *dbus.Signal, lost chan struct{}) {
 	defer conn.RemoveSignal(signals)
 	for {
 		select {
+		case <-lost:
+			return
 		case <-conn.Context().Done():
 		case sig := <-signals:
 			if sig != nil && sig.Path == portalPath {
@@ -327,15 +333,40 @@ func (p *portal) notify(ctx context.Context, method string, args ...any) error {
 		return err
 	}
 	if session == "" {
-		return errPortalClosed
+		return errors.New("the connection to the desktop was lost; try again")
 	}
 	ctx, cancel := context.WithTimeout(ctx, portalCallTime)
 	defer cancel()
 	all := append([]any{session, map[string]dbus.Variant{}}, args...)
 	if err := conn.Object(portalName, portalPath).CallWithContext(ctx, portalRemote+".Notify"+method, 0, all...).Err; err != nil {
+		p.checkLost(session, err)
 		return fmt.Errorf("the desktop refused the input: %w", err)
 	}
 	return nil
+}
+
+// checkLost forgets a session that the portal does not know any more, because
+// the portal itself stopped. Nobody ended the sharing, so the next action opens
+// a new session with the permission that was kept. The failed action is not
+// repeated: nobody knows how far it got.
+func (p *portal) checkLost(session dbus.ObjectPath, err error) {
+	var e dbus.Error
+	if !errors.As(err, &e) {
+		return
+	}
+	switch e.Name {
+	case "org.freedesktop.DBus.Error.NoReply", "org.freedesktop.DBus.Error.Disconnected", "org.freedesktop.DBus.Error.ServiceUnknown":
+	default:
+		if !strings.Contains(e.Error(), "Invalid session") {
+			return
+		}
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.session == session {
+		p.session = ""
+		close(p.unwatch)
+	}
 }
 
 // pipewire opens the picture stream of the shared monitor.
