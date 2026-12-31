@@ -97,3 +97,35 @@ func TestParseLineUnwrapsDeepSeekToolMarkup(t *testing.T) {
 		t.Fatalf("plain type: %+v %v", cmd, err)
 	}
 }
+
+func TestZoomAskAndFileCommands(t *testing.T) {
+	for line, check := range map[string]func(Command) bool{
+		"zoom 100,200 400,300":       func(c Command) bool { return c.X == 100 && c.Y == 200 && c.X2 == 400 && c.Y2 == 300 },
+		"zoom (100, 200) (400, 300)": func(c Command) bool { return c.X == 100 && c.Y2 == 300 },
+		"ask Which file (the new one, or the old one)? | New | Old": func(c Command) bool {
+			return c.Text == "Which file (the new one, or the old one)?" && len(c.Options) == 2 && c.Options[1] == "Old"
+		},
+		"ask What is the title?": func(c Command) bool { return c.Text == "What is the title?" && c.Options == nil },
+		// What the user approves must be what runs, character by character.
+		"run Get-ChildItem (Join-Path $HOME 'a, b') | Select Name": func(c Command) bool {
+			return c.Text == "Get-ChildItem (Join-Path $HOME 'a, b') | Select Name" && c.Raw == "run "+c.Text
+		},
+		"run echo `date`":              func(c Command) bool { return c.Text == "echo `date`" },
+		"`run ls -la`":                 func(c Command) bool { return c.Text == "ls -la" },
+		`read "C:\My files\a (1).txt"`: func(c Command) bool { return c.Path == `C:\My files\a (1).txt` },
+		`write notes.txt | one\ntwo | three \\n`: func(c Command) bool {
+			return c.Path == "notes.txt" && c.Text == "one\ntwo | three \\n"
+		},
+		"write empty.txt |": func(c Command) bool { return c.Path == "empty.txt" && c.Text == "" },
+	} {
+		c, err := ParseLine(line)
+		if err != nil || !check(c) {
+			t.Errorf("%s: %+v %v", line, c, err)
+		}
+	}
+	for _, bad := range []string{"zoom 100,200", "zoom 1,2 3000,4", "ask", "ask | Yes", "run", "read", "write a.txt", "write | text"} {
+		if c, err := ParseLine(bad); err == nil {
+			t.Errorf("%q was accepted: %+v", bad, c)
+		}
+	}
+}

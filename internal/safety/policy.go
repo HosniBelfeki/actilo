@@ -11,6 +11,7 @@ import (
 
 	"github.com/HosniBelfeki/actilo/internal/dsl"
 	"github.com/HosniBelfeki/actilo/internal/redact"
+	"github.com/HosniBelfeki/actilo/internal/workspace"
 )
 
 // Decision is the outcome of evaluating a command against the safety policy.
@@ -30,7 +31,9 @@ var (
 	// opening a shell already needs approval (see shellApps), so this only has
 	// to catch the common destructive forms typed into a shell that is open.
 	destructiveShellRe = regexp.MustCompile(`(?i)\b(rm\s+-(rf|fr|r)\b|mkfs|dd\s+if=|format\s+[a-z]:|format-volume|clear-disk|diskpart|del\s+/[sqf]|rmdir\s+/s|rd\s+/s|remove-item\b[^\n]*-recurse|reg\s+delete|vssadmin|bcdedit|cipher\s+/w|shutdown|reboot|poweroff|stop-computer|restart-computer|chmod\s+(-r\s+)?777|curl\s+[^|]+\|\s*(ba)?sh|wget\s+[^|]+\|\s*(ba)?sh|irm\s+[^|]+\|\s*iex|iwr\s+[^|]+\|\s*iex|powershell(\.exe)?\s+[^\n]*-e(nc|ncodedcommand)?\s|invoke-expression|iex\s*\(|set-executionpolicy|diskutil\s+(erase\w*|zerodisk|secureerase|partitiondisk|apfs\s+delete\w*)|csrutil\s+disable|spctl\s+--master-disable|tmutil\s+delete|nvram\s|osascript\s+-e\s[^\n]*do\s+shell\s+script)`)
-	dangerousComboMap  = map[string]string{
+	// secretFileRe finds places in a command line where keys are kept.
+	secretFileRe      = regexp.MustCompile(`(?i)(\.actilo|\.ssh|\.aws|\.gnupg|\.kube|\.netrc|\.npmrc|\.git-credentials|id_(rsa|ed25519)|\.env\b|\.(pem|pfx|p12|kdbx|ppk)\b|login data|cmdkey|find-(generic|internet)-password|secret-tool)`)
+	dangerousComboMap = map[string]string{
 		"shift+delete":    "Permanent file deletion shortcut",
 		"alt+f4":          "Force-close active window",
 		"ctrl+alt+delete": "System security interrupt",
@@ -88,6 +91,7 @@ var (
 type Policy struct {
 	ConfirmAllActions bool
 	AllowedURLSchemes map[string]bool
+	NoCommands        bool // refuse command lines and file access
 }
 
 // DefaultPolicy returns the standard Actilo security policy.
@@ -115,6 +119,10 @@ func (p Policy) Evaluate(cmd dsl.Command, lookup ElementLookup) Decision {
 			RuleID:       "explicit_confirm",
 			Reason:       defaultString(cmd.Text, "Model requested user confirmation"),
 		}
+	case dsl.CmdZoom, dsl.CmdAsk:
+		return Decision{Allowed: true}
+	case dsl.CmdRun, dsl.CmdRead, dsl.CmdWrite:
+		return p.evaluateWorkspace(cmd)
 	}
 
 	if cmd.Sensitive {
@@ -251,6 +259,42 @@ func (p Policy) Evaluate(cmd dsl.Command, lookup ElementLookup) Decision {
 	}
 
 	return Decision{Allowed: true}
+}
+
+// evaluateWorkspace decides about command lines and files. They always need
+// the user's approval: no setting, mode or model can skip it.
+func (p Policy) evaluateWorkspace(cmd dsl.Command) Decision {
+	blocked := func(rule, reason string) Decision { return Decision{Blocked: true, RuleID: rule, Reason: reason} }
+	if p.NoCommands {
+		return blocked("commands_off", "Commands and files are turned off (ACTILO_COMMANDS=off)")
+	}
+	if cmd.Kind == dsl.CmdRun {
+		if err := workspace.CheckCommand(cmd.Text); err != nil {
+			return blocked("unreadable_command", "This command cannot be shown to you as it is: "+err.Error())
+		}
+		reason := "Run this command on your computer"
+		if match := destructiveShellRe.FindString(cmd.Text); match != "" {
+			reason = fmt.Sprintf("Careful: %q can delete data or change the system", match)
+		} else if match := secretFileRe.FindString(cmd.Text); match != "" {
+			reason = fmt.Sprintf("Careful: files such as %q can hold passwords or keys", match)
+		}
+		return Decision{NeedsConfirm: true, RuleID: "run_command", Reason: reason}
+	}
+	path, err := workspace.Path(cmd.Path)
+	if err != nil {
+		return blocked("bad_path", "This file cannot be used: "+err.Error())
+	}
+	if workspace.Private(path) {
+		return blocked("private_file", "This file can hold passwords or keys, so Actilo does not touch it")
+	}
+	if cmd.Kind == dsl.CmdRead {
+		return Decision{NeedsConfirm: true, RuleID: "read_file", Reason: "Read " + path + " and send its text to the model"}
+	}
+	reason := "Write a new file: " + path
+	if workspace.Exists(cmd.Path) {
+		reason = "Replace the file " + path
+	}
+	return Decision{NeedsConfirm: true, RuleID: "write_file", Reason: reason}
 }
 
 // WrapUntrustedText wraps text extracted from screen/accessibility trees with

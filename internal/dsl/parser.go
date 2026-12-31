@@ -40,7 +40,12 @@ const (
 	CmdSay          Kind = "say"
 	CmdConfirm      Kind = "confirm"
 	CmdDone         Kind = "done"
-	CmdQuit         Kind = "quit" // close Actilo itself
+	CmdQuit         Kind = "quit"  // close Actilo itself
+	CmdZoom         Kind = "zoom"  // look at a part of the screen in full detail
+	CmdAsk          Kind = "ask"   // ask the user and wait for the answer
+	CmdRun          Kind = "run"   // run one command line, always after approval
+	CmdRead         Kind = "read"  // read a text file, always after approval
+	CmdWrite        Kind = "write" // write a text file, always after approval
 )
 
 // Command is a single parsed instruction from the action DSL.
@@ -66,6 +71,15 @@ type Command struct {
 	Color     string `json:"color,omitempty"`
 	OverlayID string `json:"overlay_id,omitempty"`
 	Sensitive bool   `json:"sensitive,omitempty"`
+
+	Options []string `json:"options,omitempty"` // ask: answers to pick from
+	Path    string   `json:"path,omitempty"`    // read, write: the file
+}
+
+// WaitsForResult reports whether the model has to see what came out of the
+// command before it can go on.
+func (k Kind) WaitsForResult() bool {
+	return k == CmdZoom || k == CmdAsk || k == CmdRun || k == CmdRead
 }
 
 // ParseBatch parses a multi-line DSL block into ordered Commands.
@@ -190,9 +204,68 @@ func ParseLine(line string) (Command, error) {
 		return cmd, nil
 	case CmdConfirm:
 		return parseConfirm(cmd, rest)
+	case CmdZoom:
+		return parseZoom(cmd, rest)
+	case CmdAsk:
+		return parseAsk(cmd, rest)
+	case CmdRun:
+		if rest == "" {
+			return cmd, fmt.Errorf("run requires a command line")
+		}
+		cmd.Text = rest
+		return cmd, nil
+	case CmdRead:
+		if cmd.Path = unquoteIfWrapped(rest); cmd.Path == "" {
+			return cmd, fmt.Errorf("read requires a file")
+		}
+		return cmd, nil
+	case CmdWrite:
+		path, text, ok := strings.Cut(rest, "|")
+		if cmd.Path = unquoteIfWrapped(strings.TrimSpace(path)); !ok || cmd.Path == "" {
+			return cmd, fmt.Errorf("write requires PATH | TEXT")
+		}
+		cmd.Text = unescapeText(strings.TrimPrefix(text, " "))
+		return cmd, nil
 	default:
 		return cmd, fmt.Errorf("unknown command %q", verb)
 	}
+}
+
+func parseZoom(cmd Command, rest string) (Command, error) {
+	fields := strings.Fields(rest)
+	if len(fields) != 2 {
+		return cmd, fmt.Errorf("zoom requires X1,Y1 X2,Y2")
+	}
+	var ok1, ok2 bool
+	cmd.X, cmd.Y, ok1 = parseCoordPair(fields[0])
+	cmd.X2, cmd.Y2, ok2 = parseCoordPair(fields[1])
+	if !ok1 || !ok2 {
+		return cmd, fmt.Errorf("invalid zoom coordinates %q", rest)
+	}
+	return cmd, nil
+}
+
+// maxOptions is how many answers a question can offer as buttons.
+const maxOptions = 4
+
+func parseAsk(cmd Command, rest string) (Command, error) {
+	parts := strings.Split(rest, "|")
+	cmd.Text = unquoteIfWrapped(strings.TrimSpace(parts[0]))
+	if cmd.Text == "" {
+		return cmd, fmt.Errorf("ask requires a question")
+	}
+	for _, p := range parts[1:] {
+		if p = strings.TrimSpace(p); p != "" && len(cmd.Options) < maxOptions {
+			cmd.Options = append(cmd.Options, p)
+		}
+	}
+	return cmd, nil
+}
+
+// unescapeText turns \n, \t and \\ into the characters they stand for: a
+// command is one line, and the text of a file has many.
+func unescapeText(s string) string {
+	return strings.NewReplacer(`\\`, `\`, `\n`, "\n", `\t`, "\t").Replace(s)
 }
 
 func parseClick(cmd Command, rest string) (Command, error) {
@@ -462,6 +535,11 @@ func unquoteIfWrapped(s string) string {
 	return s
 }
 
+// carriesText lists the commands whose words must arrive exactly as written.
+var carriesText = map[string]bool{
+	"type": true, "say": true, "done": true, "ask": true, "run": true, "read": true, "write": true,
+}
+
 func cleanLLMFormatting(s string) string {
 	s = strings.TrimSpace(s)
 	for _, prefix := range []string{"- ", "* ", "• "} {
@@ -474,10 +552,11 @@ func cleanLLMFormatting(s string) string {
 		}
 	}
 	s = strings.TrimSpace(s)
-	s = strings.Trim(s, "`")
-	s = strings.TrimSpace(s)
-	// Normalize "(X, Y)" -> "X,Y" for coordinate pairs without touching type payloads
-	if !strings.HasPrefix(strings.ToLower(s), "type ") && !strings.HasPrefix(strings.ToLower(s), "say ") && !strings.HasPrefix(strings.ToLower(s), "done ") {
+	if verb, _, _ := strings.Cut(s, " "); !carriesText[strings.ToLower(verb)] || strings.HasPrefix(s, "`") {
+		s = strings.TrimSpace(strings.Trim(s, "`"))
+	}
+	// Normalize "(X, Y)" -> "X,Y" for coordinate pairs without touching text.
+	if verb, _, _ := strings.Cut(s, " "); !carriesText[strings.ToLower(verb)] {
 		s = strings.ReplaceAll(s, ", ", ",")
 		s = strings.ReplaceAll(s, "(", "")
 		s = strings.ReplaceAll(s, ")", "")
