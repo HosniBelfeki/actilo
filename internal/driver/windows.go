@@ -565,6 +565,9 @@ func (w *WindowsDriver) Click(ctx context.Context, px, py int, button string, co
 }
 
 func (w *WindowsDriver) clickHere(ctx context.Context, px, py int, button string, count int) error {
+	if err := w.checkReach(px, py); err != nil {
+		return err
+	}
 	if err := w.GlideTo(ctx, px, py); err != nil {
 		return err
 	}
@@ -596,6 +599,9 @@ func (w *WindowsDriver) Drag(ctx context.Context, x1, y1, x2, y2 int, button str
 
 func (w *WindowsDriver) dragHere(ctx context.Context, x1, y1, x2, y2 int, button string) error {
 	downFlag, upFlag := winMouseFlags(button)
+	if err := w.checkReach(x1, y1); err != nil {
+		return err
+	}
 	if err := w.GlideTo(ctx, x1, y1); err != nil {
 		return err
 	}
@@ -631,6 +637,9 @@ func (w *WindowsDriver) scrollHere(ctx context.Context, px, py int, direction st
 		count = 3
 	}
 	if px > 0 || py > 0 {
+		if err := w.checkReach(px, py); err != nil {
+			return err
+		}
 		if err := w.GlideTo(ctx, px, py); err != nil {
 			return err
 		}

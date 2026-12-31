@@ -40,6 +40,9 @@ var (
 	ErrUserBusy = errors.New("the user is typing or using the mouse right now, so this step was not done. Wait a few seconds and send it again")
 	// ErrOutsideWindow means a position that is not in the agent's window.
 	ErrOutsideWindow = errors.New("this position is outside your window, and the user is using the rest of the screen. Take a new snapshot, or pick another window with desktop_windows")
+	// ErrCovered means that a window of the person lies over the spot, although
+	// the agent's is in front: some windows always stay on top.
+	ErrCovered = errors.New("a window that the user keeps on top covers this spot, so the click was not made. Use another control or the keyboard, or ask the user to move it")
 	// ErrNoWindow means keys without a window to send them to. The window in
 	// front is the person's.
 	ErrNoWindow = errors.New("you have no window yet. Open an app or a url, click in a window, or pick one with desktop_windows, and then type")

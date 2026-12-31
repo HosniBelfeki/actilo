@@ -251,6 +251,44 @@ func TestLiveSharedDesktop(t *testing.T) {
 		t.Errorf("a click outside: %v", err)
 	}
 
+	// A window that always stays on top is never clicked by mistake.
+	_, _, _ = procSetWindowPos.Call(user.hwnd, ^uintptr(0), 0, 0, 0, 0, noMove)
+	user.clear()
+	if err := d.Click(ctx, b.Min.X+150, b.Min.Y+280, "left", 1); !errors.Is(err, ErrCovered) {
+		t.Errorf("a click under a window on top: %v", err)
+	}
+	if strings.Contains(user.lines(), "canvas") {
+		t.Errorf("the click went to the person's window: %q", user.lines())
+	}
+	_, _, _ = procSetWindowPos.Call(user.hwnd, ^uintptr(1), 0, 0, 0, 0, noMove)
+	activate(user.hwnd)
+
+	// A window that comes to the front in the middle of a text gets none of it.
+	click("Customer")
+	for _, keys := range []string{"end", "shift+home"} {
+		if err := d.PressKey(ctx, keys, 1); err != nil {
+			t.Fatal(err)
+		}
+	}
+	user.clear()
+	const long = "The quick brown fox jumps over the lazy dog, twice."
+	go func() {
+		for range 200 {
+			if strings.Contains(work.lines(), "text The quick") {
+				activate(user.hwnd)
+				return
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	}()
+	if err := d.TypeText(ctx, long); err != nil {
+		t.Fatal(err)
+	}
+	work.wants("text " + long)
+	if strings.Contains(user.lines(), "text") {
+		t.Errorf("text went to the person's window: %q", user.lines())
+	}
+
 	// The person puts the window away: it still works, and stays behind.
 	_, _, _ = procShowWindowFocus.Call(work.hwnd, 6)
 	time.Sleep(300 * time.Millisecond)

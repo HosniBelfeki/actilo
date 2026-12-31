@@ -5,6 +5,7 @@ package driver
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 	"unicode/utf16"
@@ -97,18 +98,26 @@ func (w *WindowsDriver) TypeText(ctx context.Context, text string) error {
 		return err
 	}
 	text = strings.ReplaceAll(text, "\r\n", "\n")
-	// The person may start typing in the middle of a long text. Then they get
-	// the keyboard back at once, and the rest follows in the next pause.
+	// The person may start typing in the middle of a long text, or a window may
+	// come to the front by itself. Nothing more is sent then, and the rest
+	// follows in the next pause.
+	breaks := 0
 	for rest := []rune(text); len(rest) > 0; {
 		sent := 0
 		err := w.withFocus(ctx, func() (err error) {
-			sent, err = w.typeHere(ctx, string(rest), func() bool { return !w.holdsKeys() && userKeyDown() })
+			sent, err = w.typeHere(ctx, string(rest), func() bool {
+				own, _ := w.ownWindow()
+				return userElsewhere(own) || !w.holdsKeys() && userKeyDown()
+			})
 			return err
 		})
 		if !errors.Is(err, errInterrupted) {
 			return err
 		}
 		rest = rest[sent:]
+		if breaks++; breaks > 20 {
+			return fmt.Errorf("%w. Still missing at the end: %q", ErrUserBusy, string(rest))
+		}
 		if own, _ := w.ownWindow(); own != 0 {
 			w.giveBack(own)
 		}

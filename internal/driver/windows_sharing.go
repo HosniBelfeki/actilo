@@ -473,6 +473,25 @@ func (w *WindowsDriver) giveBack(own uintptr) {
 	sendMouseMove(l.cursor.X, l.cursor.Y)
 }
 
+// checkReach makes sure that the mouse would hit the agent's window at a point
+// in it, and not something that lies on top.
+func (w *WindowsDriver) checkReach(px, py int) error {
+	own, _ := w.ownWindow()
+	if own == 0 || !inOwnWindow(own, px, py) {
+		return nil
+	}
+	h := windowAt(px, py)
+	if h == 0 || isOwnWindow(h) || windowClass(h) == "ActiloSurface" {
+		return nil // Actilo's own bar steps aside for the click
+	}
+	for _, f := range family(own) {
+		if f == h {
+			return nil
+		}
+	}
+	return ErrCovered
+}
+
 // inOwnWindow reports whether a point is in the agent's window or one of its
 // dialogs.
 func inOwnWindow(own uintptr, px, py int) bool {
