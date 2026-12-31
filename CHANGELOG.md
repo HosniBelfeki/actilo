@@ -17,6 +17,7 @@ All notable changes to Actilo. The project follows [Semantic Versioning](https:/
 ### Changed
 - On macOS, Actilo reads up to 400 controls of a window, and deeper. Before, it stopped at 120.
 - On a Linux desktop that Actilo cannot control, it says what is missing and stops. Before, it could open its demo desktop and look as if it worked.
+- The release page holds one installer per system. The portable archives, `SHA256SUMS` and the `.sbom.json` files are gone. GitHub shows the SHA-256 of each file, and `gh attestation verify` checks that it was built from this repository.
 - The Linux menu entry is now `io.github.actilo.desktop`, the name that desktops use to show which app asks for permission.
 
 ## 0.3.0 (29 December 2026)
