@@ -39,12 +39,36 @@ func toolSchemas() []map[string]any {
 			"annotations": annotations(true, false, true, false),
 		},
 		{
+			"name":  "desktop_windows",
+			"title": "List windows and pick yours",
+			"description": "List the open app windows, from front to back, or pick the one you work in. Windows only for now. " +
+				"You share the computer with the user: you work in one window, and the user can go on in any other one at the same time. " +
+				"Your window is the one you opened with desktop_act, clicked in first, or picked here. While the user is in another window, snapshots show only yours, and your clicks and text still go to it. " +
+				"Use it when desktop_act says that you have no window or that yours was closed, or to change to another app. Do not pick a window the user is working in unless they asked for it. " +
+				"Returns a JSON array with id, title, app, and in_front, yours and minimized when true.",
+			"inputSchema": map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"use": map[string]any{
+						"type":        "integer",
+						"description": "Optional. The id of the window to work in from now on.",
+						"examples":    []string{},
+					},
+				},
+				"additionalProperties": false,
+			},
+			"annotations": annotations(true, false, true, false),
+		},
+		{
 			"name":  "desktop_act",
 			"title": "Click, type and open on the desktop",
 			"description": "Send mouse and keyboard input to the real desktop, or open an app or web page, by running commands in order. " +
 				"Use it for steps you have already worked out from desktop_snapshot or desktop_elements. " +
 				"Use desktop_task to hand over a whole goal, and desktop_annotate to show the user something without clicking. " +
 				"Each command passes Actilo's safety check first. One that is blocked, or that would need the user's approval (for example send, pay or delete), is refused, because this tool cannot ask. " +
+				"The user can keep working in other windows meanwhile: you control only your own (see desktop_windows). Open an app or a url first to get one. " +
+				"A url opens in a browser of your own, where the user is not signed in. For a page that needs their account, ask them, or pick their browser window with desktop_windows. " +
+				"Buttons and links are pressed without the mouse when the user is elsewhere. Typing, keys and scrolling wait for a short pause of the user, so send them together in one call. " +
 				"The batch stops at the first refusal or error, and commands before it have already run. " +
 				"In dry-run mode nothing is sent and the reply lists what would run; in guide mode input is refused. " +
 				"Returns the commands that ran. Take a new snapshot to confirm the effect.",

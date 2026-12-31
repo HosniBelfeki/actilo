@@ -62,7 +62,9 @@ type Config struct {
 	TrustDesktop       bool          `json:"trust_desktop"` // Linux: allow clicks on controls that could not be read; only for a sandbox
 	Commands           bool          `json:"commands"`      // let the agent propose command lines and files; each one needs approval
 	MouseTakeoverPx    int           `json:"mouse_takeover_px"`
-	Presence           bool          `json:"presence"` // show who controls the screen while an MCP client does
+	Presence           bool          `json:"presence"`      // show who controls the screen while an MCP client does
+	AgentBrowser       bool          `json:"agent_browser"` // an MCP client gets a browser profile of its own
+	ShareDesktop       bool          `json:"share_desktop"` // an MCP client works in its own window, and the user goes on in others (Windows)
 	TraceDir           string        `json:"trace_dir"`
 	RedactPasswords    bool          `json:"redact_passwords"`
 	VoiceReplies       bool          `json:"voice_replies"`
@@ -151,6 +153,8 @@ func Default() Config {
 		Commands:           true,
 		MouseTakeoverPx:    40,
 		Presence:           true,
+		ShareDesktop:       true,
+		AgentBrowser:       true,
 		TraceDir:           "",
 		RedactPasswords:    true,
 		VoiceReplies:       false,
@@ -434,6 +438,8 @@ func applyEnv(cfg *Config) {
 	if v := strings.TrimSpace(os.Getenv("ACTILO_API_TOKEN")); v != "" {
 		cfg.APIToken = v
 	}
+	cfg.AgentBrowser = parseBool(os.Getenv("ACTILO_AGENT_BROWSER"), cfg.AgentBrowser)
+	cfg.ShareDesktop = parseBool(os.Getenv("ACTILO_SHARE_DESKTOP"), cfg.ShareDesktop)
 	cfg.Commands = parseBool(os.Getenv("ACTILO_COMMANDS"), cfg.Commands)
 	if v := strings.TrimSpace(os.Getenv("ACTILO_ALLOWED_ORIGINS")); v != "" {
 		cfg.AllowedOrigins = nil

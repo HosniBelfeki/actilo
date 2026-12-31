@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -47,6 +48,13 @@ type Server struct {
 func NewServer(cfg config.Config, drv driver.DesktopDriver, engine *agent.Engine) *Server {
 	if engine != nil {
 		engine.SetUnattended(true) // an MCP client shows no Allow button and no questions
+	}
+	if sh, ok := drv.(driver.Sharing); ok && cfg.ShareDesktop {
+		dir := ""
+		if cfg.AgentBrowser {
+			dir = filepath.Join(config.DataDir(), "browser")
+		}
+		sh.ShareDesktop(dir) // the user goes on working while the agent does
 	}
 	return &Server{
 		cfg:       cfg,
@@ -186,6 +194,14 @@ func (s *Server) callTool(ctx context.Context, name string, args map[string]any)
 		elems, elemsErr := s.drv.Elements(ctx, s.cfg.RedactPasswords)
 		s.remember(elems)
 		meta := map[string]any{"context": dctx, "elements": elems}
+		if sh, ok := s.sharing(); ok {
+			if win, ok := sh.OwnWindow(ctx); ok {
+				meta["window"] = win
+				if !win.Front {
+					meta["note"] = "The user is working in another window. You see and control only yours, and go on as usual."
+				}
+			}
+		}
 		if elemsErr != nil {
 			meta["elements_error"] = elemsErr.Error()
 		}
@@ -218,6 +234,9 @@ func (s *Server) callTool(ctx context.Context, name string, args map[string]any)
 			content = append(content, map[string]any{"type": "text", "text": "Note: " + err.Error() + "."})
 		}
 		return map[string]any{"content": content}, nil
+
+	case "desktop_windows":
+		return s.windows(ctx, args)
 
 	case "desktop_act":
 		commandsStr, _ := args["commands"].(string)
@@ -288,6 +307,9 @@ func (s *Server) callTool(ctx context.Context, name string, args map[string]any)
 				if cause := userStop(ctx, err); cause != nil {
 					s.stop(cause, time.Now())
 					return nil, errors.New(stoppedMessage(cause, executed))
+				}
+				if len(executed) > 0 {
+					return nil, fmt.Errorf("%q failed: %w\nThese ran before it, do not repeat them:\n%s", cmd.Raw, err, strings.Join(executed, "\n"))
 				}
 				return nil, err
 			}
@@ -365,6 +387,35 @@ func (s *Server) callTool(ctx context.Context, name string, args map[string]any)
 	default:
 		return nil, fmt.Errorf("unknown tool %q", name)
 	}
+}
+
+// sharing returns the driver when the desktop is shared with the user.
+func (s *Server) sharing() (driver.Sharing, bool) {
+	sh, ok := s.drv.(driver.Sharing)
+	return sh, ok && s.cfg.ShareDesktop
+}
+
+// windows lists the open windows, or makes one the agent's.
+func (s *Server) windows(ctx context.Context, args map[string]any) (map[string]any, error) {
+	sh, ok := s.sharing()
+	if !ok {
+		return nil, errors.New("windows can only be listed on Windows, with a shared desktop. Use desktop_snapshot instead")
+	}
+	if id, ok := args["use"].(float64); ok {
+		if err := sh.UseWindow(ctx, int64(id)); err != nil {
+			return nil, err
+		}
+		s.remember(nil) // ids of controls belong to the window before
+	}
+	list, err := sh.Windows(ctx)
+	if err != nil {
+		return nil, err
+	}
+	text, err := json.Marshal(list)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"content": []map[string]any{{"type": "text", "text": string(text)}}}, nil
 }
 
 // mutatesDesktop reports whether a command sends input to the desktop.
