@@ -80,3 +80,9 @@ Coordinates are on a 0 to 1000 grid. One command per line.
 | `point X,Y [COLOR] : LABEL`, `rect`, `circle X,Y,R`, `arrow`, `label`, `clear [ID]` | Guide drawings |
 | `confirm MS X,Y REASON` | Ask for approval before the next step |
 | `say TEXT`, `done SUMMARY` | Caption, finish |
+| `zoom X1,Y1 X2,Y2` | Show that part of the screen in full detail with the next screenshot |
+| `ask QUESTION \| ANSWER \| ANSWER` | Ask the user and wait up to 5 minutes, with up to 4 answers to pick from |
+| `run COMMAND` | One command line, in PowerShell on Windows and `sh` elsewhere. Always asks first |
+| `read PATH`, `write PATH \| TEXT` | A text file, up to 2 MB. `\n` in TEXT is a new line. Always asks first |
+
+A turn ends after `zoom`, `ask`, `run` and `read`, because what comes next depends on the result.

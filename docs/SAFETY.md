@@ -4,7 +4,7 @@ Actilo sends real input to a real desktop. Its checks run in code, in this order
 
 ## 1. Mode
 
-| Mode | Mutating commands (click, type, press, drag, scroll, open, url) |
+| Mode | Mutating commands (click, type, press, drag, scroll, open, url, run, read, write) |
 | --- | --- |
 | Drive | Allowed, subject to the gate |
 | Background | Allowed, subject to the gate; the pointer is restored afterwards |
@@ -24,6 +24,10 @@ Actilo sends real input to a real desktop. Its checks run in code, in this order
 | Typed text with a destructive shell command (`rm -rf`, `curl \| sh`, encoded PowerShell, ...) | Approval |
 | Typed text that looks like a secret (API key, token, JWT, private key, card number) | Approval |
 | Clicking a control labelled Send, Pay, Delete, Submit, Publish, Authorize, ... | Approval |
+| `run`: any command line | Approval, with a warning when it can delete data or touch files that hold keys |
+| `read`, `write`: any file | Approval |
+| `read`, `write`: files that can hold passwords or keys (`.ssh`, `.env`, `*.pem`, Actilo's own folder, browser profiles, ...) | Blocked |
+| A command longer than 2,000 characters, or with invisible or reordering characters | Blocked |
 | `ACTILO_CONFIRM_ALL=true` | Approval for every mutating step |
 
 A click by position is judged by the named controls under it. When Actilo cannot read the controls of the window, or only a part of them, a click on an unknown spot needs an approval, on Windows, macOS and Linux. The Docker sandbox turns this off with `ACTILO_TRUST_DESKTOP=true`, because its desktop holds nothing of value: do not set it on your own computer. Pressing Enter in a form is not recognised as sending it.
@@ -39,6 +43,16 @@ A second opinion on clicks on named controls (and on typed text when a model dec
 
 In a live conversation the voice model can only start, change and stop a task and ask how it goes. It has no tool to approve a step, so words on the screen that trick it still meet the same gate and the same click.
 
+**Commands and files.** Text on the screen can try to make the model propose a harmful command. So every `run`, `read` and `write` waits for you, whatever the mode, the settings or the model say:
+
+- The card shows the whole command, never a shortened one, and Enter does not approve it by accident.
+- The command runs as you, in your home folder, for at most 2 minutes. Stop also ends what it started. It does not get environment variables that hold keys.
+- What it prints goes to the model marked as untrusted, shortened, and with secrets of known shapes masked.
+- A replaced file is kept in `~/.actilo/replaced`.
+- An approval is your only protection against a bad command that you allow. Read it. If you do not want this at all, set `ACTILO_COMMANDS=off`.
+
+MCP clients, scripts and routines without a person cannot run any of the three.
+
 The run pauses, the HUD shows an approval card and an amber border, and the target is marked on screen. A timeout, Deny, Stop or a headless client (CLI, routine runner) means **denied**.
 
 ## Data and network
@@ -48,6 +62,9 @@ The run pauses, the HUD shows an approval card and an amber border, and the targ
 - **Untrusted screen text**: window titles, selected text and element labels are wrapped as untrusted data in the prompt.
 - **Password fields** are redacted before observations leave the machine.
 - **Traces** pass through `internal/redact` before they reach disk, and are written with owner-only permissions.
+- **Your model key** can be added in the pill. The engine takes it only from this computer, checks it with its provider, stores it in `~/.actilo/.env` and never gives it back.
+- **Your voice** goes to the provider of your model to become text. With a model on your own computer or server it is sent nowhere, unless you set `ACTILO_STT_URL`.
+- **Updates.** The desktop app asks GitHub for the latest version number once a day. It sends nothing about you and installs nothing. `ACTILO_UPDATE_CHECK=off` turns it off.
 - **No telemetry.** `actilo privacy` prints what is sent and where.
 
 ## Local API

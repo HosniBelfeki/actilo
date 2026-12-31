@@ -12,7 +12,7 @@
 One Go binary. Any model. Four modes. Safety rules written in code, not in a prompt.</p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-0.4.0-C5F23A?labelColor=0E1014" alt="Version 0.4.0">
+  <img src="https://img.shields.io/badge/version-0.5.0-C5F23A?labelColor=0E1014" alt="Version 0.5.0">
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0E1014" alt="Windows, macOS and Linux">
   <a href="https://github.com/HosniBelfeki/actilo/actions/workflows/ci.yml"><img src="https://github.com/HosniBelfeki/actilo/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="go.mod"><img src="https://img.shields.io/badge/Go-1.26%2B-0E1014?logo=go&logoColor=white" alt="Go 1.26+"></a>
@@ -91,18 +91,34 @@ Actilo sees your screen, understands what you ask, and acts: it clicks, types an
 
 - **Tiny and self-contained.** A 5 MB Windows installer, an 11 MB macOS app and a 4 MB Linux package. One Go binary, with no Python, Node or Electron runtime on the machine that runs it.
 - **Windows, macOS and Linux.** Native drivers for Windows (UI Automation) and macOS, Wayland (GNOME and KDE Plasma) and X11 on Linux, and a Docker sandbox to try it safely.
-- **Talk to it.** Spoken replies with an on-device voice that runs on your CPU, and any speech-to-text server for the microphone.
+- **Talk to it.** The microphone works with the key you already have for OpenAI, Google Gemini, OpenRouter or Vercel. Replies are spoken by an on-device voice that runs on your CPU.
 - **Live conversation.** Talk with Actilo and interrupt it while it works. See [Voice](#voice).
 - **Any model.** OpenAI, Anthropic, Google Gemini, OpenRouter, Vercel AI Gateway, Ollama on your own machine, or the offline demo model.
 - **Four modes.** Drive, Background, Guide and Dry run. See [Four modes](#four-modes).
 - **Safety in code, not in the prompt.** Approval for risky steps, an egress allowlist, secret redaction, and a HUD that refuses cross-site requests.
+- **It looks closer, asks, and tries another way.** Actilo zooms into small text, asks you when only you can decide, and changes its approach when a step does nothing.
+- **Commands and files, with your OK.** For work that is slow to click, Actilo can propose a command line or a text file. You see all of it, and nothing runs before you allow it.
 - **Instant shortcuts.** "Scroll down", "new tab", "go to example.com" run locally, with no model call.
 - **Routines.** Save a successful run, replay it later. Every step passes the safety gate again.
 - **Built to integrate.** A versioned protocol, an MCP server, and SDKs for TypeScript and Python.
 
 ## Quick start
 
-**Download** the installer for your system from the [latest release](https://github.com/HosniBelfeki/actilo/releases/latest):
+**Install with one line.** On Windows, in PowerShell:
+
+```powershell
+irm https://actilo.github.io/install.ps1 | iex
+```
+
+On macOS and Linux:
+
+```bash
+curl -fsSL https://actilo.github.io/install.sh | sh
+```
+
+The script takes the installer from the latest release and checks its SHA-256 first. Read it before you run it: [install.ps1](site/install.ps1), [install.sh](site/install.sh).
+
+**Or download** the installer for your system from the [latest release](https://github.com/HosniBelfeki/actilo/releases/latest):
 
 | System | File | Size |
 | --- | --- | --- |
@@ -111,7 +127,9 @@ Actilo sees your screen, understands what you ask, and acts: it clicks, types an
 | Ubuntu, Debian | `actilo_<version>_amd64.deb` (or `arm64`) | 4 MB |
 | Fedora, RHEL, openSUSE | `actilo_<version>_amd64.rpm` (or `arm64`) | 4 MB |
 
-On first launch Actilo creates `~/.actilo/.env` (`%USERPROFILE%\.actilo\.env` on Windows). Add your model key there, from **Start menu > Actilo settings** on Windows or with `actilo settings`. GitHub shows the SHA-256 of every download, and `gh attestation verify <file> --repo HosniBelfeki/actilo` checks that it was built from this repository.
+**Add your model key.** On the first start the pill asks for it: pick a provider, paste the key, and Actilo checks it and is ready. The key stays on your computer, in `~/.actilo/.env`, and goes only to that provider. You can also edit that file with `actilo settings`.
+
+GitHub shows the SHA-256 of every download, and `gh attestation verify <file> --repo HosniBelfeki/actilo` checks that it was built from this repository.
 
 **Docker sandbox** (no Go toolchain, no API key): a virtual desktop plus the dashboard.
 
@@ -213,13 +231,14 @@ Set `PHONON_MODEL` to switch. Any OpenAI-compatible speech server works the same
 
 While it is on, your microphone and a picture of the screen (when you speak, at most every 3 seconds) go to Gemini Live 1 through the Vercel AI Gateway, which bills the usage to your key. It turns off after 3 quiet minutes. `ACTILO_LIVE_MODEL=off` removes it.
 
-**Microphone.** Without speech-to-text, the microphone sends audio to the planner model, which must accept audio (Gemini Live, for example). To talk to any model, point `ACTILO_STT_URL` at an OpenAI-compatible `/audio/transcriptions` server.
+**Microphone.** Tap it, say a task and pause. The provider of your model turns your voice into text: OpenAI, Google Gemini, OpenRouter or Vercel AI Gateway, with the same key. Claude cannot hear, so with an Anthropic key Actilo uses another provider that you added a key for. With Ollama, or any model on your own server, your voice is not sent anywhere: set `ACTILO_STT_URL` to an OpenAI-compatible `/audio/transcriptions` server.
 
 ## Safety
 
 Actilo assumes the screen may try to trick the model. The checks run in code:
 
 - **Approval** before clicking controls named Send, Pay, Delete, Publish, Submit and similar (English, French and Arabic), before dangerous shortcuts, installers and destructive shell commands, and before typing anything that looks like a key, token or card number.
+- **Commands and files always ask.** Actilo shows the whole command or file name first, and no setting skips that. Files that hold passwords or keys are refused, and a command does not see your keys. `ACTILO_COMMANDS=off` turns the feature off.
 - **Hard blocks** on `file:`, `javascript:` and other non-web URL schemes.
 - **Egress allowlist.** Model clients can only reach the host you configured (plus loopback). Redirects are checked too. Add hosts with `ACTILO_EGRESS_ALLOW`.
 - **Keys stay with their vendor.** A provider only reads its own key variable, so an OpenAI key is never sent to another vendor.
@@ -238,7 +257,7 @@ Actilo is the open, local alternative to the computer-use agents that the big AI
 | What it is | Voice and screen agent for your desktop | Agent inside the ChatGPT desktop app | Agent inside the Perplexity app | Tool in the Claude API: your app runs the actions | Tool in the Gemini API: your app runs the actions | Voice and screen agent |
 | Platforms | Windows 10 and 11; macOS 13 or later (preview); Linux (Wayland on GNOME and KDE Plasma, X11) and a Docker sandbox | macOS 26 or later; Windows 10 (2004) or later | macOS 15 or later; Windows 10 and 11 | Any environment you build | Any environment you build | macOS 14 or later; Windows and Linux in preview |
 | Models | OpenAI, Anthropic, Gemini, OpenRouter, Vercel AI Gateway, Ollama (local) | OpenAI | Perplexity's choice; local models on Apple silicon | Claude | Gemini | OpenAI, Anthropic, Gemini, OpenRouter, DeepSeek, local |
-| Download size | 5.3 MB Windows, 11.1 MB macOS, 3.9 MB Linux | Part of the ChatGPT app | Part of the Perplexity app | API, nothing to install | API, nothing to install | 30.9 MB Windows, 146.7 MB macOS, 77.6 MB Linux (includes on-device speech models) |
+| Download size | 5.5 MB Windows, 10.8 MB macOS, 4.4 MB Linux | Part of the ChatGPT app | Part of the Perplexity app | API, nothing to install | API, nothing to install | 30.9 MB Windows, 146.7 MB macOS, 77.6 MB Linux (includes on-device speech models) |
 | Source code | Open, MIT | Closed | Closed | Closed (API) | Closed (API) | Open, MIT |
 | Access | Free; your key or a local model | ChatGPT Pro or Business Premium | Perplexity account | API key | API key | Free; your key or a local model |
 | Voice out | Phonon, on your CPU; Gemini Live 1 in a live conversation | Not stated | Not stated | Not stated | Not stated | Not stated |
@@ -276,7 +295,13 @@ actilo.set_preferences(mode="guide")
 print(actilo.run_and_wait("where is the export button?")["message"])
 ```
 
-**MCP** for Claude Code, Cursor and other agents:
+**MCP** for Claude Code, Codex, Cursor and other agents. One command adds Actilo, and `--remove` takes it out:
+
+```bash
+actilo connect claude-code     # or codex, claude-desktop, cursor, windsurf, antigravity
+```
+
+Add `--mode dry-run` to let the agent plan without touching anything. For any other client, put this in its settings:
 
 ```json
 {
@@ -300,6 +325,7 @@ Actilo is listed on [Glama](https://glama.ai/mcp/servers/HosniBelfeki/actilo), w
 actilo pilot     Floating pill, overlay and hotkeys on your desktop
 actilo serve     Dashboard and REST/WebSocket API
 actilo run       Run one task from the terminal
+actilo connect   Add Actilo to Claude Code, Codex, Cursor and others
 actilo mcp       MCP server on stdio
 actilo routine   list | show | save <name> <trace.jsonl> | run <name> | delete
 actilo doctor    What is missing, and how to fix it (--json for tools)
@@ -367,7 +393,7 @@ brand             Logo, icons and brand guide
 
 ## Roadmap
 
-- Zoom into a part of the screen, more than one monitor, and window switching.
+- More than one monitor, and window switching.
 - A public computer-use benchmark (such as OSWorld) with several models, with the method, traces and results published here.
 - A native macOS pill and global hotkeys on macOS.
 - The native pill and global hotkeys on Linux, and more than one monitor on Wayland.

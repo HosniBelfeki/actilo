@@ -2,6 +2,31 @@
 
 All notable changes to Actilo. The project follows [Semantic Versioning](https://semver.org/): until 1.0.0, minor versions may change the protocol and the settings.
 
+## 0.5.0 (unreleased)
+
+### Fixed
+- Actilo works again with a new key. The models it picked by default for Anthropic, OpenRouter and Vercel had been retired, and OpenAI's current models refused the settings it sent, so the first task ended with an error. The defaults are now GPT-6.2 Sol, Claude Sonnet 5.6 and Gemini 3.8 Flash. When a service refuses a setting, Actilo leaves it out and tries again.
+- `--model` and the model in the config file are kept for every provider. Before, some providers replaced them with their default.
+- A reply that the model service cuts off no longer runs its last, half-written command.
+- After you approve a step with the mouse, Actilo goes on. It could take that move for you taking control.
+
+### Added
+- Add your model key in the pill. It asks on the first start, checks the key and is ready at once, with no file to edit and no restart.
+- The microphone works with the key you have for OpenAI, Google Gemini, OpenRouter or Vercel. With Claude, it uses another provider that you added a key for. With a model on your own computer or server, your voice is not sent elsewhere.
+- `actilo connect claude-code` adds Actilo to a coding agent as an MCP server. It also knows Codex, Claude Desktop, Cursor, Windsurf and Google Antigravity. `--remove` takes it out.
+- Install with one line on Windows, macOS and Linux. The script checks the SHA-256 of the installer first.
+- The **More** menu says when a new version is out. Actilo asks GitHub once a day and installs nothing by itself. Turn it off with `ACTILO_UPDATE_CHECK=off`.
+- Actilo zooms into small text and icons. MCP clients can do the same with `zoom` in `desktop_snapshot`.
+- Actilo asks you when only you can decide, with answers to click. You can also type or say the answer.
+- When a step does nothing, Actilo is told so and tries another way. It also notices when it goes back and forth. It stops after five tries.
+- Actilo can propose a command line, or read and write a text file. You see all of it, and nothing happens before you allow it. Files that hold passwords or keys are refused. Turn it off with `ACTILO_COMMANDS=off`.
+
+### Changed
+- Screenshots are 1280 pixels wide and scaled better, so small text stays readable. They cost more tokens than before.
+- Long tasks cost less: older steps no longer carry the list of every control that was on the screen.
+- A task can take 60 steps and 15 minutes, before 40 and 5. The clock stands still while Actilo waits for you.
+- Behind an MCP client, a step that needs approval is refused at once. Before, it waited 30 seconds for nobody.
+
 ## 0.4.0 (1 January 2027)
 
 ### Security
