@@ -59,8 +59,8 @@ func TestRepeatedStepsStop(t *testing.T) {
 	if err == nil || res.State != StateError || !strings.Contains(res.Summary, "repeated") {
 		t.Fatalf("expected repeat detection, got %+v %v", res, err)
 	}
-	if n := brain.turns.Load(); n != 3 {
-		t.Fatalf("expected 3 turns before stopping, got %d", n)
+	if n := brain.turns.Load(); n != giveUpAfter {
+		t.Fatalf("expected %d turns before stopping, got %d", giveUpAfter, n)
 	}
 }
 

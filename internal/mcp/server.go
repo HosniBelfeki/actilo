@@ -45,6 +45,9 @@ type Server struct {
 
 // NewServer constructs an MCP stdio server backed by driver + engine.
 func NewServer(cfg config.Config, drv driver.DesktopDriver, engine *agent.Engine) *Server {
+	if engine != nil {
+		engine.SetUnattended(true) // an MCP client shows no Allow button and no questions
+	}
 	return &Server{
 		cfg:       cfg,
 		drv:       drv,
@@ -162,6 +165,15 @@ func (s *Server) handle(ctx context.Context, req rpcRequest) rpcResponse {
 func (s *Server) callTool(ctx context.Context, name string, args map[string]any) (map[string]any, error) {
 	switch name {
 	case "desktop_snapshot":
+		var zoom *screen.Area
+		if area, _ := args["zoom"].(string); strings.TrimSpace(area) != "" {
+			cmd, err := dsl.ParseLine("zoom " + area)
+			if err != nil {
+				return nil, err
+			}
+			z := screen.NewArea(cmd.X, cmd.Y, cmd.X2, cmd.Y2)
+			zoom = &z
+		}
 		img, err := s.drv.Capture(ctx)
 		if err != nil {
 			return nil, err
@@ -182,12 +194,18 @@ func (s *Server) callTool(ctx context.Context, name string, args map[string]any)
 		if err != nil {
 			return nil, err
 		}
-		return map[string]any{
-			"content": []map[string]any{
-				{"type": "text", "text": string(text)},
-				{"type": "image", "data": base64.StdEncoding.EncodeToString(frame.JPEG), "mimeType": "image/jpeg"},
-			},
-		}, nil
+		content := []map[string]any{
+			{"type": "text", "text": string(text)},
+			{"type": "image", "data": base64.StdEncoding.EncodeToString(frame.JPEG), "mimeType": "image/jpeg"},
+		}
+		if zoom != nil {
+			detail, err := s.processor.Zoom(img, *zoom)
+			if err != nil {
+				return nil, err
+			}
+			content = append(content, map[string]any{"type": "image", "data": base64.StdEncoding.EncodeToString(detail), "mimeType": "image/jpeg"})
+		}
+		return map[string]any{"content": content}, nil
 
 	case "desktop_elements":
 		elems, err := s.drv.Elements(ctx, s.cfg.RedactPasswords)

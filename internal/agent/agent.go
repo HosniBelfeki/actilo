@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"image"
 	"math"
 	"strings"
 	"sync"
@@ -23,6 +24,7 @@ import (
 	"github.com/HosniBelfeki/actilo/internal/safety"
 	"github.com/HosniBelfeki/actilo/internal/screen"
 	"github.com/HosniBelfeki/actilo/internal/trace"
+	"github.com/HosniBelfeki/actilo/internal/workspace"
 	"github.com/HosniBelfeki/actilo/pkg/config"
 )
 
@@ -94,10 +96,15 @@ type Engine struct {
 	lastAgentPos   driver.Point
 	hasAgentPos    bool
 	latestFrame    screen.Frame
+	output         string // what the last run, read or write gave back
 	latestElems    []driver.Element
 	elemsErr       error // of the last read of the controls
 	latestContext  driver.DesktopContext
 	quitHook       func()
+	question       *question
+	unattended     bool
+	clock          *runClock
+	latestRaw      image.Image
 	lensState      companion.State
 	lensCaption    string
 	lensGen        int
@@ -105,11 +112,13 @@ type Engine struct {
 
 // NewEngine constructs an agent Engine ready to run tasks.
 func NewEngine(cfg config.Config, drv driver.DesktopDriver, brain provider.Brain) *Engine {
+	policy := safety.DefaultPolicy(cfg.ConfirmAllActions)
+	policy.NoCommands = !cfg.Commands
 	return &Engine{
 		cfg:          cfg,
 		driver:       drv,
 		brain:        brain,
-		policy:       safety.DefaultPolicy(cfg.ConfirmAllActions),
+		policy:       policy,
 		processor:    screen.NewProcessor(cfg.CaptureMaxWidth, cfg.JPEGQuality, cfg.GridOverlay),
 		state:        StateIdle,
 		mode:         modes.MustParse(cfg.Mode),
@@ -251,6 +260,10 @@ func (e *Engine) Steer(note string) {
 	if note == "" {
 		return
 	}
+	if e.answerQuestion(note) {
+		e.emit(Event{Type: "caption", Message: "You: " + note})
+		return
+	}
 	// Pure filler ("uh, okay") never interrupts a run. Only the offline
 	// heuristic is used here, so a real instruction is never dropped by a
 	// model's guess.
@@ -351,15 +364,17 @@ func (e *Engine) runWithAudio(ctx context.Context, goal string, initialAudio []b
 	}
 	defer rec.Close()
 
-	runCtx, runCancel := context.WithCancel(ctx)
-	if e.cfg.RunTimeout > 0 {
-		runCtx, runCancel = context.WithTimeout(ctx, e.cfg.RunTimeout)
-	}
+	runCtx, endRun := context.WithCancelCause(ctx)
+	runCancel := func() { endRun(context.Canceled) }
 	defer runCancel()
+	clock := newRunClock(e.cfg.RunTimeout, func() { endRun(errRunTimeout) })
+	defer clock.stop()
 
 	e.mu.Lock()
 	e.runCancel = runCancel
+	e.clock = clock
 	e.hasAgentPos = false
+	e.output = ""
 	brain := e.brain
 	history := append([]provider.HistoryTurn(nil), e.sessionHistory...)
 	// Drain any leftover steer notifications
@@ -374,6 +389,8 @@ func (e *Engine) runWithAudio(ctx context.Context, goal string, initialAudio []b
 		e.mu.Lock()
 		e.runCancel = nil
 		e.turnCancel = nil
+		e.clock = nil
+		e.latestRaw = nil
 		e.mu.Unlock()
 		_ = e.driver.ReleaseKeys(context.Background(), "")
 	}()
@@ -410,7 +427,10 @@ func (e *Engine) runWithAudio(ctx context.Context, goal string, initialAudio []b
 	var pendingSteer string
 	pendingAudio := initialAudio
 	actionsRun := 0
-	lastTurn, repeats := "", 0
+	var circles progress
+	var zoom *screen.Area // what to show in detail in the next turn
+	answer, output := "", ""
+	stuck, badReplies := 0, 0
 	summary := ""
 	turn := 0
 	var check doneCheck
@@ -478,6 +498,8 @@ func (e *Engine) runWithAudio(ctx context.Context, goal string, initialAudio []b
 
 		if pendingSteer != "" {
 			check.reset() // new instructions: the old result no longer counts
+			circles.reset()
+			stuck = 0
 		}
 		if check.pending() {
 			e.setLens(companion.Thinking, "Checking the result", -1, -1)
@@ -500,6 +522,19 @@ func (e *Engine) runWithAudio(ctx context.Context, goal string, initialAudio []b
 		e.turnCancel = turnCancel
 		e.mu.Unlock()
 
+		e.mu.Lock()
+		raw := e.latestRaw
+		e.mu.Unlock()
+		before := screen.NewThumb(raw)
+		var zoomJPEG []byte
+		zoomArea := ""
+		if zoom != nil {
+			if zoomJPEG, err = e.processor.Zoom(raw, *zoom); err == nil {
+				zoomArea = fmt.Sprintf("%d,%d %d,%d", zoom.X1, zoom.Y1, zoom.X2, zoom.Y2)
+			}
+			zoom = nil
+		}
+
 		mode, speed := e.Preferences()
 		turnIn := provider.TurnInput{
 			Goal:           goal,
@@ -511,9 +546,16 @@ func (e *Engine) runWithAudio(ctx context.Context, goal string, initialAudio []b
 			SteeringNote:   pendingSteer,
 			DoneClaim:      check.claim,
 			BadReply:       badReply,
+			Stuck:          stuck,
+			Answer:         answer,
+			Output:         output,
+			ZoomJPEG:       zoomJPEG,
+			ZoomArea:       zoomArea,
+			NoCommands:     !e.cfg.Commands,
 			Mode:           mode,
 			Speed:          speed,
 		}
+		answer, output = "", ""
 		pendingSteer = ""
 		pendingAudio = nil
 		badReply = false
@@ -606,9 +648,24 @@ func (e *Engine) runWithAudio(ctx context.Context, goal string, initialAudio []b
 				break
 			}
 
+			if cmd.Kind == dsl.CmdAsk {
+				note, aErr := e.ask(turnCtx, turn, cmd)
+				if aErr != nil {
+					steeredMidTurn = runCtx.Err() == nil
+					break
+				}
+				answer = note
+				rec.Record(trace.Event{Turn: turn, Type: "question", Command: cmd.Raw, Detail: note})
+				executedLines = append(executedLines, cmd.Raw)
+				break
+			}
+
 			ok, m, execErr := e.executeCommand(turnCtx, turn, cmd, elems, dctx, rec)
 			if m {
 				mutating = true
+			}
+			if out := e.takeOutput(); out != "" {
+				output = out
 			}
 			if execErr != nil {
 				if errors.Is(execErr, context.Canceled) && runCtx.Err() == nil {
@@ -619,32 +676,42 @@ func (e *Engine) runWithAudio(ctx context.Context, goal string, initialAudio []b
 				break
 			}
 			if ok {
-				actionsRun++
+				if cmd.Kind == dsl.CmdZoom {
+					z := screen.NewArea(cmd.X, cmd.Y, cmd.X2, cmd.Y2)
+					zoom = &z
+				} else {
+					actionsRun++
+				}
 				executedLines = append(executedLines, cmd.Raw)
+			}
+			if cmd.Kind.WaitsForResult() {
+				break // what comes next depends on a result the model has not seen
 			}
 		}
 		idle.Stop()
 		turnCancel()
 
-		// A model that repeats exactly the same steps is stuck: stop instead
-		// of looping until max_steps.
-		if sig := strings.Join(executedLines, "\n"); doneSummary == "" && !steeredMidTurn && runCtx.Err() == nil {
-			if sig == lastTurn {
-				repeats++
+		if doneSummary == "" && !steeredMidTurn && runCtx.Err() == nil {
+			stuck = 0
+			if len(executedLines) == 0 {
+				if badReplies++; badReplies >= 3 {
+					msg := "The model did not answer with commands that Actilo understands. Try again, or pick another model."
+					return fail(turn, msg, errors.New(msg))
+				}
 			} else {
-				lastTurn, repeats = sig, 0
-			}
-			if repeats >= 2 && sig == "" {
-				msg := "The model did not answer with commands that Actilo understands. Try again, or pick another model."
-				return fail(turn, msg, errors.New(msg))
-			}
-			if repeats >= 2 {
-				return fail(turn, "Stopped: the same steps repeated three times without progress.", errors.New("repeated steps"))
+				badReplies = 0
+				stuck = circles.record(strings.Join(executedLines, "\n"), before)
+				if circles.hopeless(stuck) {
+					return fail(turn, "Stopped: the same steps were repeated without progress, and no other way was found.", errors.New("repeated steps"))
+				}
+				if stuck > 0 {
+					rec.Record(trace.Event{Turn: turn, Type: "stuck", Detail: fmt.Sprintf("tried %d times", stuck+1)})
+				}
 			}
 		}
 
 		history = append(history,
-			provider.HistoryTurn{Role: "user", Text: provider.FormatObservation(turnIn), ScreenshotJPEG: frame.JPEG},
+			provider.HistoryTurn{Role: "user", Text: provider.FormatObservation(turnIn), Brief: provider.FormatBrief(turnIn), ScreenshotJPEG: frame.JPEG},
 			provider.HistoryTurn{Role: "assistant", Text: defaultStr(strings.Join(executedLines, "\n"), "(no command was run)")},
 		)
 
@@ -674,7 +741,7 @@ func (e *Engine) runWithAudio(ctx context.Context, goal string, initialAudio []b
 		}
 	}
 
-	if errors.Is(runCtx.Err(), context.DeadlineExceeded) && ctx.Err() == nil {
+	if errors.Is(context.Cause(runCtx), errRunTimeout) {
 		msg := fmt.Sprintf("Stopped after %s without finishing.", e.cfg.RunTimeout.Round(time.Second))
 		saveSession(history)
 		return fail(turn, msg, errors.New(msg))
@@ -721,6 +788,7 @@ func (e *Engine) captureObservation(ctx context.Context) (screen.Frame, []driver
 
 	e.mu.Lock()
 	e.latestFrame = frame
+	e.latestRaw = rawImg
 	e.latestElems = elems
 	e.elemsErr = elemsErr
 	e.latestContext = dctx
@@ -785,6 +853,11 @@ func (e *Engine) executeCommand(
 	}
 
 	if dec.NeedsConfirm {
+		if e.nobodyThere() {
+			rec.Record(trace.Event{Turn: turn, Type: "confirm_denied", Command: cmd.Raw, Detail: "nobody can approve here"})
+			e.emit(Event{Type: "safety_blocked", Turn: turn, Command: cmd.Raw, Message: dec.Reason + ". Nobody can approve it here"})
+			return false, false, fmt.Errorf("%q needs an approval, and nobody can give it here", cmd.Raw)
+		}
 		rec.Record(trace.Event{Turn: turn, Type: "confirm_requested", Command: cmd.Raw, Detail: dec.Reason})
 		allowed, cErr := e.awaitConfirmation(ctx, turn, cmd, elems, dec.Reason)
 		if cErr != nil {
@@ -911,6 +984,19 @@ func (e *Engine) executeCommand(
 		mutating = true
 		err = e.driver.OpenURL(ctx, cmd.Text)
 
+	case dsl.CmdZoom:
+		e.setLens(companion.Thinking, "Looking closer", -1, -1)
+
+	case dsl.CmdAsk:
+		_, err = e.ask(ctx, turn, cmd) // in a routine nobody reads the answer, but the step still waits
+
+	case dsl.CmdRun, dsl.CmdRead, dsl.CmdWrite:
+		mutating = cmd.Kind != dsl.CmdRead
+		var out string
+		if out, err = e.workOnFiles(ctx, cmd); err == nil {
+			rec.Record(trace.Event{Turn: turn, Type: "command_output", Command: cmd.Raw, Detail: shorten(out)})
+		}
+
 	case dsl.CmdWait:
 		select {
 		case <-time.After(time.Duration(cmd.Duration) * time.Millisecond):
@@ -958,6 +1044,41 @@ func (e *Engine) executeCommand(
 	return true, mutating, nil
 }
 
+// workOnFiles runs an approved run, read or write command and keeps what came
+// out of it for the model.
+func (e *Engine) workOnFiles(ctx context.Context, cmd dsl.Command) (out string, err error) {
+	switch cmd.Kind {
+	case dsl.CmdRun:
+		out, err = workspace.Run(ctx, cmd.Text)
+	case dsl.CmdRead:
+		out, err = workspace.Read(cmd.Path)
+	default:
+		out, err = workspace.Write(cmd.Path, cmd.Text)
+	}
+	if out != "" {
+		e.mu.Lock()
+		e.output = out
+		e.mu.Unlock()
+	}
+	return out, err
+}
+
+func (e *Engine) takeOutput() string {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	out := e.output
+	e.output = ""
+	return out
+}
+
+// shorten keeps the start of a result for the trace.
+func shorten(s string) string {
+	if r := []rune(s); len(r) > 500 {
+		return string(r[:500]) + " [...]"
+	}
+	return s
+}
+
 func (e *Engine) awaitConfirmation(
 	ctx context.Context,
 	turn int,
@@ -970,7 +1091,10 @@ func (e *Engine) awaitConfirmation(
 
 	e.mu.Lock()
 	e.confirmMap[confirmID] = p
+	clock := e.clock
 	e.mu.Unlock()
+	clock.pause()
+	defer clock.resume()
 	defer func() {
 		e.mu.Lock()
 		delete(e.confirmMap, confirmID)
@@ -998,6 +1122,14 @@ func (e *Engine) awaitConfirmation(
 		})
 	}
 
+	timeout := e.cfg.ConfirmTimeout
+	switch {
+	case cmd.Kind == dsl.CmdConfirm && cmd.Duration > 0:
+		timeout = time.Duration(cmd.Duration) * time.Millisecond
+	case cmd.Kind == dsl.CmdRun, cmd.Kind == dsl.CmdRead, cmd.Kind == dsl.CmdWrite:
+		timeout = max(timeout, readingTime) // there is something to read first
+	}
+
 	e.setState(StateAwaitingReview, reason)
 	e.setLens(companion.Approval, companion.Caption("Needs your OK · "+companion.Describe(cmd, labelOf(elems), false)), lensX(tx, ty), ty)
 	if banner, ok := e.driver.(interface{ SetStatusBanner(string, bool) }); ok {
@@ -1012,24 +1144,21 @@ func (e *Engine) awaitConfirmation(
 		Message:   reason,
 		X:         tx,
 		Y:         ty,
+		Meta:      map[string]any{"seconds": timeout.Seconds()},
 	})
 
-	timeout := e.cfg.ConfirmTimeout
-	if cmd.Kind == dsl.CmdConfirm && cmd.Duration > 0 {
-		timeout = time.Duration(cmd.Duration) * time.Millisecond
-	}
 	timer := time.NewTimer(timeout)
 	defer timer.Stop()
 
 	select {
 	case allow := <-p.ch:
-		e.setState(StateRunning, "")
+		e.backToWork()
 		if banner, ok := e.driver.(interface{ SetStatusBanner(string, bool) }); ok {
 			banner.SetStatusBanner("", false)
 		}
 		return allow, nil
 	case <-timer.C:
-		e.setState(StateRunning, "")
+		e.backToWork()
 		if banner, ok := e.driver.(interface{ SetStatusBanner(string, bool) }); ok {
 			banner.SetStatusBanner("", false)
 		}
@@ -1041,6 +1170,9 @@ func (e *Engine) awaitConfirmation(
 		return false, ctx.Err()
 	}
 }
+
+// readingTime is how long a command line or file stays open for approval.
+const readingTime = 2 * time.Minute
 
 func (e *Engine) waitForScreenSettle(ctx context.Context, beforeSig uint64) {
 	deadline := time.Now().Add(e.cfg.SettleTimeout)
@@ -1231,6 +1363,9 @@ func trimHistoryScreenshots(history []provider.HistoryTurn, keep int) []provider
 		if len(out[i].ScreenshotJPEG) > 0 {
 			if kept >= keep {
 				out[i].ScreenshotJPEG = nil
+				if out[i].Brief != "" {
+					out[i].Text = out[i].Brief
+				}
 			} else {
 				kept++
 			}
@@ -1413,7 +1548,7 @@ func isMutatingKind(k dsl.Kind) bool {
 	switch k {
 	case dsl.CmdClick, dsl.CmdDoubleClick, dsl.CmdRightClick, dsl.CmdClickElement,
 		dsl.CmdDrag, dsl.CmdScroll, dsl.CmdType, dsl.CmdPress, dsl.CmdHold,
-		dsl.CmdOpen, dsl.CmdURL:
+		dsl.CmdOpen, dsl.CmdURL, dsl.CmdRun, dsl.CmdRead, dsl.CmdWrite:
 		return true
 	default:
 		return false

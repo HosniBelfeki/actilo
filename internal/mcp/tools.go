@@ -12,8 +12,19 @@ func toolSchemas() []map[string]any {
 				"Use it to see the screen before acting and to check the result afterwards. " +
 				"When you only need control names and positions, use desktop_elements, which sends no image. " +
 				"Returns a JSON text part and an image part. All positions use a 0 to 1000 grid over the full screen, with 0,0 at the top left; only the cursor position is in pixels. " +
-				"The values of password fields are removed from the JSON by default, but the image shows everything visible on the screen.",
-			"inputSchema": noInput(),
+				"The values of password fields are removed from the JSON by default, but the image shows everything visible on the screen. " +
+				"Set zoom to also get one part of the screen in full detail, as a second image, when text or icons are too small to read.",
+			"inputSchema": map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"zoom": map[string]any{
+						"type":        "string",
+						"description": "Optional. Two opposite corners of the part to show in detail, X1,Y1 X2,Y2 on the 0 to 1000 grid. Positions in later calls stay those of the whole screen.",
+						"examples":    []string{"0,0 300,200"},
+					},
+				},
+				"additionalProperties": false,
+			},
 			"annotations": annotations(true, false, true, false),
 		},
 		{
@@ -21,7 +32,7 @@ func toolSchemas() []map[string]any {
 			"title": "List controls in the active window",
 			"description": "List the buttons, inputs, links and other controls of the foreground window, without a screenshot. " +
 				"Use it to get the id for click_element in desktop_act, or an exact position to click or annotate. " +
-				"Use desktop_snapshot instead when you need to see the screen, or when this list is empty: some apps do not expose their controls, and on Linux it is always empty. " +
+				"Use desktop_snapshot instead when you need to see the screen, or when this list is empty: some apps do not expose their controls. " +
 				"Returns a JSON array of controls with id, role, label, value, and the center and size on the 0 to 1000 grid. Password values are removed by default. " +
 				"desktop_act finds the same control again by its role and label if the window changed, and refuses when it is gone, so list the controls again after a change.",
 			"inputSchema": noInput(),
@@ -84,7 +95,7 @@ func toolSchemas() []map[string]any {
 				"Use it for tasks with several steps that you do not want to drive yourself. Use desktop_act for steps you already know, because it is faster and needs no model. " +
 				"It needs a model set up in Actilo, and screenshots go to that model's provider unless the model is local. " +
 				"The call returns only when the task ends, which can take minutes. " +
-				"Steps pass the same safety check as desktop_act. A step that needs approval times out and is not run, because this server has no approval prompt. " +
+				"Steps pass the same safety check as desktop_act. A step that needs approval is refused, because this server has no approval prompt. " +
 				"In dry-run mode no input is sent. Returns JSON with the final state, a summary, the number of actions and the events.",
 			"inputSchema": map[string]any{
 				"type": "object",

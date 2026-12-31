@@ -46,11 +46,14 @@ func (g *GeminiBrain) StreamTurn(ctx context.Context, in TurnInput) (<-chan Stre
 	parts := []map[string]any{
 		{"text": FormatObservation(in)},
 	}
-	if len(in.ScreenshotJPEG) > 0 {
+	for _, picture := range [][]byte{in.ScreenshotJPEG, in.ZoomJPEG} {
+		if len(picture) == 0 {
+			continue
+		}
 		parts = append(parts, map[string]any{
 			"inlineData": map[string]any{
 				"mimeType": "image/jpeg",
-				"data":     base64.StdEncoding.EncodeToString(in.ScreenshotJPEG),
+				"data":     base64.StdEncoding.EncodeToString(picture),
 			},
 		})
 	}
@@ -272,11 +275,14 @@ func (gl *GeminiLiveBrain) StreamTurn(ctx context.Context, in TurnInput) (<-chan
 	}
 
 	parts := []map[string]any{{"text": FormatObservation(in)}}
-	if len(in.ScreenshotJPEG) > 0 {
+	for _, picture := range [][]byte{in.ScreenshotJPEG, in.ZoomJPEG} {
+		if len(picture) == 0 {
+			continue
+		}
 		parts = append(parts, map[string]any{
 			"inlineData": map[string]any{
 				"mimeType": "image/jpeg",
-				"data":     base64.StdEncoding.EncodeToString(in.ScreenshotJPEG),
+				"data":     base64.StdEncoding.EncodeToString(picture),
 			},
 		})
 	}

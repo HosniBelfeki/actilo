@@ -108,6 +108,9 @@ func TestToolsAreDocumentedAndAnnotated(t *testing.T) {
 				if name == "desktop_task" {
 					continue
 				}
+				if param == "zoom" {
+					ex = "zoom " + ex
+				}
 				if _, err := dsl.ParseBatch(ex); err != nil {
 					t.Errorf("%s: example %q does not parse: %v", name, ex, err)
 				}
@@ -207,5 +210,27 @@ func TestUnreadControlsStopClicksByPosition(t *testing.T) {
 	res, err := srv.callTool(context.Background(), "desktop_snapshot", nil)
 	if err != nil || !strings.Contains(res["content"].([]map[string]any)[0]["text"].(string), "elements_error") {
 		t.Errorf("the snapshot does not say that the controls are missing: %v", err)
+	}
+}
+
+func TestSnapshotWithZoom(t *testing.T) {
+	cfg := config.Default()
+	drv := driver.NewMockDriver()
+	srv := NewServer(cfg, drv, agent.NewEngine(cfg, drv, provider.NewMockBrain()))
+	parts := func(args map[string]any) ([]map[string]any, error) {
+		res, err := srv.callTool(context.Background(), "desktop_snapshot", args)
+		if err != nil {
+			return nil, err
+		}
+		return res["content"].([]map[string]any), nil
+	}
+	if c, err := parts(nil); err != nil || len(c) != 2 {
+		t.Fatalf("%d parts, %v", len(c), err)
+	}
+	if c, err := parts(map[string]any{"zoom": "0,0 300,200"}); err != nil || len(c) != 3 || c[2]["type"] != "image" {
+		t.Fatalf("%d parts, %v", len(c), err)
+	}
+	if _, err := parts(map[string]any{"zoom": "the top left"}); err == nil {
+		t.Fatal("a zoom that makes no sense was accepted")
 	}
 }

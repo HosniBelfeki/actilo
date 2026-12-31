@@ -93,7 +93,7 @@ func FromTrace(name, path string) (Routine, error) {
 				continue
 			}
 			switch c.Kind {
-			case dsl.CmdSay, dsl.CmdDone, dsl.CmdClear, dsl.CmdConfirm:
+			case dsl.CmdSay, dsl.CmdDone, dsl.CmdClear, dsl.CmdConfirm, dsl.CmdZoom, dsl.CmdAsk:
 				continue
 			}
 			r.Steps = append(r.Steps, c.Raw)

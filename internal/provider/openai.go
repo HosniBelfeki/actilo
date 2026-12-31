@@ -90,6 +90,12 @@ func (o *OpenAIBrain) StreamTurn(ctx context.Context, in TurnInput) (<-chan Stre
 			},
 		})
 	}
+	if len(in.ZoomJPEG) > 0 {
+		userParts = append(userParts, map[string]any{
+			"type":      "image_url",
+			"image_url": map[string]any{"url": "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(in.ZoomJPEG), "detail": "high"},
+		})
+	}
 	messages = append(messages, map[string]any{
 		"role":    "user",
 		"content": userParts,

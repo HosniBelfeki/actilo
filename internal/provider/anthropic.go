@@ -49,13 +49,16 @@ func (a *AnthropicBrain) StreamTurn(ctx context.Context, in TurnInput) (<-chan S
 	content := []map[string]any{
 		{"type": "text", "text": FormatObservation(in)},
 	}
-	if len(in.ScreenshotJPEG) > 0 {
+	for _, picture := range [][]byte{in.ScreenshotJPEG, in.ZoomJPEG} {
+		if len(picture) == 0 {
+			continue
+		}
 		content = append(content, map[string]any{
 			"type": "image",
 			"source": map[string]any{
 				"type":       "base64",
 				"media_type": "image/jpeg",
-				"data":       base64.StdEncoding.EncodeToString(in.ScreenshotJPEG),
+				"data":       base64.StdEncoding.EncodeToString(picture),
 			},
 		})
 	}
