@@ -2,7 +2,7 @@
 
 All notable changes to Actilo. The project follows [Semantic Versioning](https://semver.org/): until 1.0.0, minor versions may change the protocol and the settings.
 
-## Unreleased
+## 0.4.0 (1 January 2027)
 
 ### Security
 - On macOS and Linux, a click on a control that Actilo cannot read now needs your approval, as on Windows. Before, a click by position on a button such as Send or Delete could go through without one: on Linux because no control was read, on macOS when reading failed or the window had many controls.
@@ -17,6 +17,7 @@ All notable changes to Actilo. The project follows [Semantic Versioning](https:/
 ### Changed
 - On macOS, Actilo reads up to 400 controls of a window, and deeper. Before, it stopped at 120.
 - On a Linux desktop that Actilo cannot control, it says what is missing and stops. Before, it could open its demo desktop and look as if it worked.
+- The release page holds one installer per system. The portable archives, `SHA256SUMS` and the `.sbom.json` files are gone. GitHub shows the SHA-256 of each file, and `gh attestation verify` checks that it was built from this repository.
 - The Linux menu entry is now `io.github.actilo.desktop`, the name that desktops use to show which app asks for permission.
 
 ## 0.3.0 (29 December 2026)

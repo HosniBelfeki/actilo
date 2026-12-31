@@ -5,8 +5,6 @@ before:
   hooks:
     - go mod tidy -diff
     - go test ./...
-    # Icon and version details for the Windows programs (rsrc_windows_*.syso, git-ignored).
-    - go run github.com/tc-hib/go-winres@v0.3.3 simply --arch amd64,arm64 --out cmd/actilo/rsrc --icon packaging/icons/actilo-1024.png --manifest none --product-name Actilo --file-description Actilo --copyright "MIT License" --product-version "{{ .Major }}.{{ .Minor }}.{{ .Patch }}.0" --file-version "{{ .Major }}.{{ .Minor }}.{{ .Patch }}.0"
 
 builds:
   - id: actilo
@@ -16,40 +14,13 @@ builds:
     flags: [-trimpath]
     mod_timestamp: "{{ .CommitTimestamp }}"
     ldflags: ["-s -w -X main.version={{ .Version }}"]
-    goos: [linux, darwin]
+    goos: [linux]
     goarch: [amd64, arm64]
 
-  - id: actilo-windows
-    main: ./cmd/actilo
-    binary: actilo
-    env: [CGO_ENABLED=0]
-    flags: [-trimpath]
-    mod_timestamp: "{{ .CommitTimestamp }}"
-    ldflags: ["-s -w -X main.version={{ .Version }}"]
-    goos: [windows]
-    goarch: [amd64, arm64]
-
-  # The same program without a console window, used by Start-Actilo.bat.
-  - id: actilo-gui
-    main: ./cmd/actilo
-    binary: actilo-gui
-    env: [CGO_ENABLED=0]
-    flags: [-trimpath]
-    mod_timestamp: "{{ .CommitTimestamp }}"
-    ldflags: ["-s -w -H=windowsgui -X main.version={{ .Version }}"]
-    goos: [windows]
-    goarch: [amd64, arm64]
-
+# A release holds one installer per system and nothing else. The Windows
+# installers and the macOS disk image come from the release workflow.
 archives:
-  - id: unix
-    ids: [actilo]
-    formats: [tar.gz]
-    files: [LICENSE, README.md]
-
-  - id: windows
-    ids: [actilo-windows, actilo-gui]
-    formats: [zip]
-    files: [LICENSE, README.md, Start-Actilo.bat]
+  - formats: [none]
 
 # Linux packages with a menu entry and the app icon.
 nfpms:
@@ -85,16 +56,10 @@ nfpms:
       - src: LICENSE
         dst: /usr/share/doc/actilo/LICENSE
 
+# GitHub shows the SHA-256 of every file, and the release workflow signs where
+# the files come from and what they contain.
 checksum:
-  name_template: SHA256SUMS
-  algorithm: sha256
-  # The Windows installers and the macOS disk image, built by the release workflow.
-  extra_files:
-    - glob: ./installers/*
-
-# A software bill of materials for every archive (made with Syft).
-sboms:
-  - artifacts: archive
+  disable: true
 
 release:
   name_template: "Actilo {{ .Version }}"

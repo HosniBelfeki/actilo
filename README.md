@@ -12,7 +12,7 @@
 One Go binary. Any model. Four modes. Safety rules written in code, not in a prompt.</p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-0.3.0-C5F23A?labelColor=0E1014" alt="Version 0.3.0">
+  <img src="https://img.shields.io/badge/version-0.4.0-C5F23A?labelColor=0E1014" alt="Version 0.4.0">
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0E1014" alt="Windows, macOS and Linux">
   <a href="https://github.com/HosniBelfeki/actilo/actions/workflows/ci.yml"><img src="https://github.com/HosniBelfeki/actilo/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="go.mod"><img src="https://img.shields.io/badge/Go-1.26%2B-0E1014?logo=go&logoColor=white" alt="Go 1.26+"></a>
@@ -111,7 +111,7 @@ Actilo sees your screen, understands what you ask, and acts: it clicks, types an
 | Ubuntu, Debian | `actilo_<version>_amd64.deb` (or `arm64`) | 4 MB |
 | Fedora, RHEL, openSUSE | `actilo_<version>_amd64.rpm` (or `arm64`) | 4 MB |
 
-On first launch Actilo creates `~/.actilo/.env` (`%USERPROFILE%\.actilo\.env` on Windows). Add your model key there, from **Start menu > Actilo settings** on Windows or with `actilo settings`. Every download is listed in `SHA256SUMS`.
+On first launch Actilo creates `~/.actilo/.env` (`%USERPROFILE%\.actilo\.env` on Windows). Add your model key there, from **Start menu > Actilo settings** on Windows or with `actilo settings`. GitHub shows the SHA-256 of every download, and `gh attestation verify <file> --repo HosniBelfeki/actilo` checks that it was built from this repository.
 
 **Docker sandbox** (no Go toolchain, no API key): a virtual desktop plus the dashboard.
 
@@ -129,7 +129,7 @@ actilo doctor
 actilo pilot --mode dry-run
 ```
 
-Or double-click `Start-Actilo.bat` (no console window). Pilot shows two things, both drawn with Microsoft Edge WebView2, which ships with Windows 11:
+With the installer, start Actilo from the Start menu (no console window). Pilot shows two things, both drawn with Microsoft Edge WebView2, which ships with Windows 11:
 
 - **The pill**: a small frosted bar at the top of the screen (Windows acrylic, so your windows stay visible through it). Type or talk, pick the mode, approve or deny risky steps, stop. Drag it by the Actilo mark.
 - **The Lens**: a click-through layer that marks exactly where Actilo is about to act, with a short caption. It is hidden while Actilo is idle.

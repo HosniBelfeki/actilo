@@ -75,9 +75,13 @@ jobs:
           retention-days: 3
 
   goreleaser:
-    name: Archives, Linux packages and release
+    name: Linux packages and release
     needs: [windows-installer, macos-dmg]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@v7
         with:
@@ -111,13 +115,46 @@ jobs:
           args: release --clean --release-notes docs/releases/${{ github.ref_name }}.md
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # Signed by GitHub, for people who check with gh attestation verify. The
+      # test build does it too, so that it cannot fail for the first time after
+      # a release.
+      - name: List the parts of Actilo
+        run: syft scan dir:. --select-catalogers go-module-file-cataloger -o spdx-json=sbom.spdx.json
+      - name: Sign where the installers come from
+        uses: actions/attest@v4
+        with:
+          subject-path: |
+            installers/*
+            dist/*.deb
+            dist/*.rpm
+      - name: Sign what they contain
+        uses: actions/attest@v4
+        with:
+          subject-path: |
+            installers/*
+            dist/*.deb
+            dist/*.rpm
+          sbom-path: sbom.spdx.json
+      - name: Only the installers are there
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          (cd installers && ls; cd ../dist && ls *.deb *.rpm) | sort > want.txt
+          cat want.txt
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name' | sort | diff want.txt -
+          fi
+          for end in -x64.exe -arm64.exe -macOS-universal.dmg _amd64.deb _arm64.deb _amd64.rpm _arm64.rpm; do
+            [ "$(grep -c -- "$end\$" want.txt)" = 1 ] || { echo "::error::want one file that ends with $end"; exit 1; }
+          done
+          [ "$(wc -l < want.txt)" = 7 ] || { echo "::error::want 7 files"; exit 1; }
       - name: Keep the test downloads
         if: ${{ !startsWith(github.ref, 'refs/tags/') }}
         uses: actions/upload-artifact@v7
         with:
           name: actilo-snapshot
           path: |
-            dist/*.*
-            dist/SHA256SUMS
+            dist/*.deb
+            dist/*.rpm
             installers/*
           retention-days: 3
