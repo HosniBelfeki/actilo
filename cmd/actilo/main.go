@@ -23,6 +23,7 @@ import (
 
 	"github.com/HosniBelfeki/actilo/internal/agent"
 	"github.com/HosniBelfeki/actilo/internal/catalog"
+	"github.com/HosniBelfeki/actilo/internal/connect"
 	"github.com/HosniBelfeki/actilo/internal/desktop"
 	"github.com/HosniBelfeki/actilo/internal/driver"
 	"github.com/HosniBelfeki/actilo/internal/egress"
@@ -75,6 +76,8 @@ func main() {
 		err = cmdServe(ctx, args)
 	case "mcp":
 		err = cmdMCP(ctx, args)
+	case "connect":
+		err = cmdConnect(args)
 	case "doctor":
 		err = cmdDoctor(args)
 	case "replay":
@@ -534,6 +537,78 @@ func cmdMCP(ctx context.Context, args []string) error {
 	return srv.Serve(ctx, os.Stdin, os.Stdout)
 }
 
+// cmdConnect adds Actilo to coding agents as an MCP server, or takes it out.
+func cmdConnect(args []string) error {
+	remove, mode := false, ""
+	var ids []string
+	for i := 0; i < len(args); i++ {
+		switch a := args[i]; {
+		case a == "--remove":
+			remove = true
+		case a == "--mode" && i+1 < len(args):
+			i++
+			mode = args[i]
+		case strings.HasPrefix(a, "--mode="):
+			mode = strings.TrimPrefix(a, "--mode=")
+		case strings.HasPrefix(a, "-"):
+			return fmt.Errorf("unknown flag %q (use --mode and --remove)", a)
+		default:
+			ids = append(ids, a)
+		}
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	serve := []string{"mcp"}
+	if mode != "" {
+		m, ok := modes.Parse(mode)
+		if !ok {
+			return fmt.Errorf("unknown mode %q (drive, background, guide, dry-run)", mode)
+		}
+		serve = append(serve, "--mode", string(m))
+	}
+	if len(ids) == 0 {
+		fmt.Println("Connect Actilo to a coding agent: actilo connect <agent> [--mode dry-run] [--remove]")
+		fmt.Println()
+		for _, a := range connect.Agents() {
+			state := ""
+			if a.Installed() {
+				state = "found on this computer"
+			}
+			fmt.Printf("  %-16s %-20s %s\n", a.ID, a.Name, state)
+		}
+		fmt.Printf("\nAny other MCP client: add this to its settings.\n%s\n", connect.Snippet(exe, serve))
+		return nil
+	}
+	for _, id := range ids {
+		a, ok := connect.Find(id)
+		if !ok {
+			return fmt.Errorf("unknown agent %q. Run \"actilo connect\" for the list", id)
+		}
+		var path string
+		if remove {
+			path, err = a.Remove()
+		} else {
+			path, err = a.Add(exe, serve)
+		}
+		if err != nil {
+			return err
+		}
+		if remove {
+			fmt.Printf("Actilo was removed from %s.\n", a.Name)
+			continue
+		}
+		fmt.Printf("%s can use Actilo now. %s\n", a.Name, a.Next)
+		if path != "" {
+			fmt.Printf("  Changed: %s\n", path)
+		}
+		fmt.Println("  Steps that need your approval, such as Send or Delete, are refused.")
+		fmt.Printf("  Undo: actilo connect %s --remove\n", a.ID)
+	}
+	return nil
+}
+
 func cmdDoctor(args []string) error {
 	asJSON := false
 	probe := true
@@ -755,6 +830,7 @@ Usage:
   actilo pilot   [flags]              Floating pill, overlay and hotkeys on your desktop
   actilo serve   [flags]              Dashboard and REST/WebSocket API (browser or Docker)
   actilo run     [flags] "<goal>"     Run one task from the terminal
+  actilo connect <agent> [--remove]   Add Actilo to Claude Code, Codex, Cursor and others
   actilo mcp     [flags]              MCP server on stdio (Claude Code, Cursor, other agents)
   actilo routine list|show|save|run|delete   Saved, replayable step lists
   actilo doctor  [--json] [flags]     What is missing, and how to fix it
