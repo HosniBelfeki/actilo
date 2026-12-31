@@ -60,6 +60,7 @@ type Config struct {
 	ConfirmTimeout     time.Duration `json:"confirm_timeout"`
 	ConfirmAllActions  bool          `json:"confirm_all_actions"`
 	TrustDesktop       bool          `json:"trust_desktop"` // Linux: allow clicks on controls that could not be read; only for a sandbox
+	Commands           bool          `json:"commands"`      // let the agent propose command lines and files; each one needs approval
 	MouseTakeoverPx    int           `json:"mouse_takeover_px"`
 	Presence           bool          `json:"presence"` // show who controls the screen while an MCP client does
 	TraceDir           string        `json:"trace_dir"`
@@ -137,16 +138,17 @@ func Default() Config {
 		Driver:             DriverAuto,
 		Display:            ":99",
 		ListenAddr:         DefaultListenAddr,
-		MaxSteps:           40,
+		MaxSteps:           60,
 		KeepScreenshots:    2,
-		JPEGQuality:        68,
-		CaptureMaxWidth:    1024,
+		JPEGQuality:        75,
+		CaptureMaxWidth:    1280,
 		GridOverlay:        true,
 		SettlePollInterval: 65 * time.Millisecond,
 		SettleQuietWindow:  160 * time.Millisecond,
 		SettleTimeout:      900 * time.Millisecond,
 		ConfirmTimeout:     30 * time.Second,
 		ConfirmAllActions:  false,
+		Commands:           true,
 		MouseTakeoverPx:    40,
 		Presence:           true,
 		TraceDir:           "",
@@ -160,7 +162,7 @@ func Default() Config {
 		TTSVoice:           "default",
 		STTModel:           "whisper-1",
 		LiveModel:          "google/gemini-live-1",
-		RunTimeout:         5 * time.Minute,
+		RunTimeout:         15 * time.Minute,
 		StreamIdleTimeout:  45 * time.Second,
 	}
 }
@@ -432,6 +434,7 @@ func applyEnv(cfg *Config) {
 	if v := strings.TrimSpace(os.Getenv("ACTILO_API_TOKEN")); v != "" {
 		cfg.APIToken = v
 	}
+	cfg.Commands = parseBool(os.Getenv("ACTILO_COMMANDS"), cfg.Commands)
 	if v := strings.TrimSpace(os.Getenv("ACTILO_ALLOWED_ORIGINS")); v != "" {
 		cfg.AllowedOrigins = nil
 		for _, o := range strings.Split(v, ",") {
@@ -500,9 +503,10 @@ func parseBool(s string, fallback bool) bool {
 func UserEnvPath() string { return filepath.Join(DataDir(), ".env") }
 
 // userEnvTemplate is written on first launch so people know where their key goes.
-const userEnvTemplate = `# Actilo settings. Uncomment the line for your model provider, paste your key,
-# save this file, then quit and reopen Actilo. Keys stay on this computer and
-# are only sent to the provider they belong to.
+const userEnvTemplate = `# Actilo settings. The easy way to add a key is the model button in the pill.
+# Or uncomment the line for your model provider here, paste your key, save this
+# file, then quit and reopen Actilo. Keys stay on this computer and are only
+# sent to the provider they belong to.
 #
 # OPENAI_API_KEY=
 # ANTHROPIC_API_KEY=
@@ -521,8 +525,8 @@ const userEnvTemplate = `# Actilo settings. Uncomment the line for your model pr
 # ACTILO_TTS_VOICE=default
 #
 # Optional: speech-to-text for the microphone, from any server with an
-# OpenAI-compatible /audio/transcriptions. Without it, your voice goes to the
-# model above, which must accept audio (Gemini does).
+# OpenAI-compatible /audio/transcriptions. Without it, the provider of your
+# model does it: OpenAI, Google Gemini, OpenRouter or Vercel.
 # ACTILO_STT_URL=
 # ACTILO_STT_MODEL=whisper-1
 # ACTILO_STT_API_KEY=

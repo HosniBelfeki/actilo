@@ -1,9 +1,11 @@
 package screen
 
 import (
+	"bytes"
 	"image"
 	"image/color"
 	"image/draw"
+	"image/jpeg"
 	"testing"
 )
 
@@ -32,5 +34,83 @@ func TestProcessGridAndDHash(t *testing.T) {
 	// Identical image must have zero Hamming distance
 	if d := HammingDistance(ComputeDHash(img1), frame.Signature); d != 0 {
 		t.Fatalf("expected dHash distance 0 on identical content, got %d", d)
+	}
+}
+
+func screenWith(marks ...image.Rectangle) *image.RGBA {
+	img := image.NewRGBA(image.Rect(0, 0, 1920, 1080))
+	draw.Draw(img, img.Bounds(), image.White, image.Point{}, draw.Src)
+	for _, m := range marks {
+		draw.Draw(img, m, image.Black, image.Point{}, draw.Src)
+	}
+	return img
+}
+
+// A one pixel line used to vanish or stay by luck when the picture shrank.
+func TestThinLinesSurviveShrinking(t *testing.T) {
+	for x := 100; x < 110; x++ {
+		small := resize(screenWith(image.Rect(x, 0, x+1, 1080)), 1280, 720)
+		darkest := uint8(255)
+		for i := 0; i < 1280; i++ {
+			darkest = min(darkest, small.Pix[small.PixOffset(i, 300)])
+		}
+		if darkest > 200 {
+			t.Fatalf("the line at %d is gone (%d)", x, darkest)
+		}
+	}
+}
+
+func TestZoomShowsTheAreaAndOnlyIt(t *testing.T) {
+	img := screenWith(image.Rect(960, 540, 1056, 594)) // 500,500 to 550,550 on the grid
+	p := NewProcessor(1280, 75, true)
+	raw, err := p.Zoom(img, NewArea(500, 500, 600, 600))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := jpeg.Decode(bytes.NewReader(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := got.Bounds()
+	if b.Dx() != 576 || b.Dy() != 324 { // 192x108 pixels, three times larger
+		t.Fatalf("size = %v", b)
+	}
+	dark := func(x, y int) bool { r, _, _, _ := got.At(x, y).RGBA(); return r < 0x4000 }
+	if !dark(50, 50) || !dark(270, 150) || dark(320, 50) || dark(50, 200) {
+		t.Fatal("the picture does not show the area that was asked for")
+	}
+}
+
+func TestNewArea(t *testing.T) {
+	for _, c := range []struct{ in, want Area }{
+		{Area{100, 100, 400, 300}, Area{100, 100, 400, 300}},
+		{Area{400, 300, 100, 100}, Area{100, 100, 400, 300}},
+		{Area{500, 500, 510, 510}, Area{475, 475, 535, 535}},
+		{Area{1000, 0, 1000, 0}, Area{940, 0, 1000, 60}},
+	} {
+		if got := NewArea(c.in.X1, c.in.Y1, c.in.X2, c.in.Y2); got != c.want {
+			t.Errorf("%v: got %v, want %v", c.in, got, c.want)
+		}
+	}
+}
+
+func TestThumbNoticesWhatMatters(t *testing.T) {
+	before := NewThumb(screenWith())
+	for name, c := range map[string]struct {
+		mark image.Rectangle
+		same bool
+	}{
+		"text cursor":  {image.Rect(700, 400, 702, 420), true},
+		"clock digits": {image.Rect(1850, 1050, 1875, 1066), true},
+		"a small menu": {image.Rect(300, 300, 480, 420), false},
+		"a typed word": {image.Rect(300, 300, 420, 314), false},
+		"selected row": {image.Rect(200, 500, 900, 524), false},
+	} {
+		if got := before.Same(NewThumb(screenWith(c.mark))); got != c.same {
+			t.Errorf("%s: same = %v", name, got)
+		}
+	}
+	if before.Same(nil) {
+		t.Error("an unknown screen counts as the same one")
 	}
 }
