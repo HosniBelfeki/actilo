@@ -139,7 +139,7 @@ func (d *WaylandDriver) screenshot(ctx context.Context) (image.Image, error) {
 	defer cancel()
 	begin := time.Now()
 	res, err := d.portal.request(ctx, conn, portalShot+".Screenshot", map[string]dbus.Variant{"interactive": dbus.MakeVariant(false)}, "")
-	if errors.Is(err, errPortalDenied) {
+	if errors.Is(err, errPortalDenied) || errors.Is(err, errPortalFailed) {
 		return nil, errors.New("the desktop did not allow a screenshot. Allow it, or install GStreamer with its PipeWire plugin (gstreamer1.0-tools and gstreamer1.0-pipewire)")
 	}
 	if err != nil {

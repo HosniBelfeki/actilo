@@ -357,21 +357,25 @@ func TestWaylandAsksOnce(t *testing.T) {
 }
 
 func TestWaylandNoMeansNo(t *testing.T) {
-	for name, set := range map[string]func(*fakePortal){
-		"refused":                func(f *fakePortal) { f.answer = 1 },
-		"screen without control": func(f *fakePortal) { f.devices = 0 },
+	for name, c := range map[string]struct {
+		set  func(*fakePortal)
+		want error
+	}{
+		"refused":                {func(f *fakePortal) { f.answer = 1 }, errPortalDenied},
+		"could not start":        {func(f *fakePortal) { f.answer = 2 }, errPortalFailed},
+		"screen without control": {func(f *fakePortal) { f.devices = 0 }, errPortalDenied},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f, start := fakeWayland(t)
-			f.set(func() { set(f) })
+			f.set(func() { c.set(f) })
 			d := start()
 			ctx := context.Background()
 			for range 3 {
-				if err := d.Click(ctx, 10, 10, "left", 1); !errors.Is(err, errPortalDenied) {
-					t.Errorf("error = %v, want %v", err, errPortalDenied)
+				if err := d.Click(ctx, 10, 10, "left", 1); !errors.Is(err, c.want) {
+					t.Errorf("error = %v, want %v", err, c.want)
 				}
-				if _, err := d.Capture(ctx); !errors.Is(err, errPortalDenied) {
-					t.Errorf("error = %v, want %v", err, errPortalDenied)
+				if _, err := d.Capture(ctx); !errors.Is(err, c.want) {
+					t.Errorf("error = %v, want %v", err, c.want)
 				}
 			}
 			if n, ev := f.asked(), f.taken(); n != 1 || len(ev) != 0 {

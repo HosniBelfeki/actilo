@@ -41,6 +41,7 @@ const (
 
 var (
 	errPortalDenied = errors.New("screen control was not allowed. Restart Actilo to be asked again, and turn on remote interaction in the dialog")
+	errPortalFailed = errors.New("the desktop could not start screen control. Its own log says why. Restart Actilo to try again")
 	errPortalClosed = errors.New("screen control was ended from the desktop. Restart Actilo to allow it again")
 )
 
@@ -146,10 +147,14 @@ func (p *portal) request(ctx context.Context, conn *dbus.Conn, method string, op
 			if err := dbus.Store(sig.Body, &code, &results); err != nil {
 				return nil, err
 			}
-			if code != 0 {
+			switch code {
+			case 0:
+				return results, nil
+			case 1:
 				return nil, errPortalDenied
+			default: // nobody was asked, or the desktop gave up
+				return nil, errPortalFailed
 			}
-			return results, nil
 		}
 	}
 }
@@ -171,7 +176,10 @@ func (p *portal) open(ctx context.Context) error {
 		go func() {
 			err := p.start()
 			p.mu.Lock()
-			if errors.Is(err, errPortalDenied) || errors.Is(err, context.DeadlineExceeded) {
+			switch {
+			case errors.Is(err, errPortalFailed):
+				p.err = errPortalFailed
+			case errors.Is(err, errPortalDenied), errors.Is(err, context.DeadlineExceeded):
 				p.err = errPortalDenied
 			}
 			p.opening = nil
