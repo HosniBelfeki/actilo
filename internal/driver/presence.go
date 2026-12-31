@@ -136,6 +136,11 @@ func (v PresenceView) title() string {
 	}
 }
 
+// cornerBadge puts the badge out of the way, at the bottom right.
+func cornerBadge(area image.Rectangle, w, h int) image.Point {
+	return image.Pt(max(area.Min.X, area.Max.X-w), max(area.Min.Y, area.Max.Y-h))
+}
+
 // placeBadge puts a badge of w by h pixels at the bottom of the window, inside
 // it when it is large, and below it when it is small and would lose controls.
 func placeBadge(win, area image.Rectangle, w, h int, scale float64) image.Point {

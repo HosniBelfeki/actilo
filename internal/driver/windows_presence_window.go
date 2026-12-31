@@ -25,6 +25,7 @@ const (
 // windowTracker knows which window the agent works in: the one its cursor goes
 // to, or else the one in front.
 type windowTracker struct {
+	own     func() uintptr // the agent's window on a shared desktop, or 0
 	hwnd    uintptr
 	front   uintptr
 	aimed   time.Time // the movement that chose hwnd
@@ -35,7 +36,7 @@ type windowTracker struct {
 // corners. It returns the whole screen for the desktop and the taskbar.
 func (w *windowTracker) find(active bool, shownAt time.Time, aim *glide, screen image.Rectangle, scale float64) (image.Rectangle, float64) {
 	if shownAt != w.shownAt {
-		*w = windowTracker{shownAt: shownAt}
+		*w = windowTracker{own: w.own, shownAt: shownAt}
 	}
 	// Between two calls the user may look at another window. The frame stays
 	// with the one the agent used.
@@ -48,6 +49,11 @@ func (w *windowTracker) find(active bool, shownAt time.Time, aim *glide, screen 
 			w.front, w.hwnd = front, front
 		}
 	}
+	if w.own != nil {
+		if h := w.own(); h != 0 {
+			w.hwnd = h
+		}
+	}
 	bounds, ok := windowBounds(w.hwnd)
 	bounds = bounds.Intersect(screen)
 	if least := int(160 * scale); !ok || bounds.Dx() < least || bounds.Dy() < least {
@@ -57,6 +63,43 @@ func (w *windowTracker) find(active bool, shownAt time.Time, aim *glide, screen 
 		return bounds, 0
 	}
 	return bounds, 8 * scale
+}
+
+// place says how the frame relates to its window right now.
+type place int
+
+const (
+	placeScreen place = iota // no window: the frame is around the screen
+	placeFront               // the window is in front
+	placeBehind              // the person works in another window
+	placeHidden              // minimized, closed or on another desktop
+)
+
+func (w *windowTracker) where() place {
+	if w.hwnd == 0 || !windowExists(w.hwnd) {
+		if w.own != nil {
+			return placeHidden
+		}
+		return placeScreen
+	}
+	if _, ok := windowBounds(w.hwnd); !ok || isCloaked(w.hwnd) {
+		if v, _, _ := procIsIconic.Call(w.hwnd); v != 0 || !isDesktop(w.hwnd) {
+			return placeHidden
+		}
+		return placeScreen
+	}
+	if userElsewhere(rootOwner(w.hwnd)) {
+		return placeBehind
+	}
+	return placeFront
+}
+
+func isDesktop(h uintptr) bool {
+	switch windowClass(h) {
+	case "Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd":
+		return true
+	}
+	return false
 }
 
 // windowAt returns the top-level window under a point. The layers of the
