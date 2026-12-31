@@ -61,7 +61,7 @@ func NewServer(cfg config.Config, drv driver.DesktopDriver, engine *agent.Engine
 		drv:       drv,
 		engine:    engine,
 		policy:    safety.DefaultPolicy(cfg.ConfirmAllActions),
-		processor: screen.NewProcessor(cfg.CaptureMaxWidth, cfg.JPEGQuality, cfg.GridOverlay),
+		processor: screen.NewProcessor(cfg.CaptureMaxWidth, cfg.JPEGQuality, false), // clean: a client may judge the design
 	}
 }
 
@@ -186,7 +186,9 @@ func (s *Server) callTool(ctx context.Context, name string, args map[string]any)
 		if err != nil {
 			return nil, err
 		}
-		frame, err := s.processor.Process(img)
+		processor := s.processor
+		processor.DrawGrid, _ = args["grid"].(bool)
+		frame, err := processor.Process(img)
 		if err != nil {
 			return nil, err
 		}
@@ -215,11 +217,11 @@ func (s *Server) callTool(ctx context.Context, name string, args map[string]any)
 			{"type": "image", "data": base64.StdEncoding.EncodeToString(frame.JPEG), "mimeType": "image/jpeg"},
 		}
 		if zoom != nil {
-			detail, err := s.processor.Zoom(img, *zoom)
+			detail, mime, err := s.processor.ZoomExact(img, *zoom)
 			if err != nil {
 				return nil, err
 			}
-			content = append(content, map[string]any{"type": "image", "data": base64.StdEncoding.EncodeToString(detail), "mimeType": "image/jpeg"})
+			content = append(content, map[string]any{"type": "image", "data": base64.StdEncoding.EncodeToString(detail), "mimeType": mime})
 		}
 		return map[string]any{"content": content}, nil
 

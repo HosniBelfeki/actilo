@@ -9,6 +9,7 @@ import (
 	"image"
 	"image/draw"
 	"image/jpeg"
+	"image/png"
 	"math"
 )
 
@@ -247,6 +248,63 @@ func NewArea(x1, y1, x2, y2 int) Area {
 // Zoom returns a JPEG of one area in the full detail of the screen. A small
 // area is enlarged up to three times, which helps models read tiny text.
 func (p Processor) Zoom(img image.Image, z Area) ([]byte, error) {
+	crop, err := cut(img, z)
+	if err != nil {
+		return nil, err
+	}
+	out := enlarge(crop, math.Min(3, p.fit(crop)))
+	return encodeJPEG(out, max(p.JPEGQuality, 80))
+}
+
+// maxExact is the largest lossless picture. A photo would be larger, and there
+// a JPEG shows the same.
+const maxExact = 1500 << 10
+
+// ZoomExact is Zoom without loss, to judge colors, borders and letters: a PNG
+// with the pixels of the screen, each shown as a block of 1, 4 or 9. Only an
+// area wider or higher than MaxWidth is scaled down.
+func (p Processor) ZoomExact(img image.Image, z Area) (data []byte, mime string, err error) {
+	crop, err := cut(img, z)
+	if err != nil {
+		return nil, "", err
+	}
+	scale := math.Min(3, p.fit(crop))
+	if scale > 1 {
+		scale = math.Floor(scale)
+	}
+	out := enlarge(crop, scale)
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, out); err != nil {
+		return nil, "", fmt.Errorf("encode png: %w", err)
+	}
+	if buf.Len() <= maxExact {
+		return buf.Bytes(), "image/png", nil
+	}
+	data, err = encodeJPEG(out, 92)
+	return data, "image/jpeg", err
+}
+
+// fit is the scale at which a picture fills the largest size.
+func (p Processor) fit(img image.Image) float64 {
+	b := img.Bounds()
+	return math.Min(float64(p.MaxWidth)/float64(b.Dx()), float64(p.MaxWidth)/float64(b.Dy()))
+}
+
+func enlarge(img *image.RGBA, scale float64) *image.RGBA {
+	b := img.Bounds()
+	return resize(img, max(1, int(math.Round(float64(b.Dx())*scale))), max(1, int(math.Round(float64(b.Dy())*scale))))
+}
+
+func encodeJPEG(img image.Image, quality int) ([]byte, error) {
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, img, &jpeg.Options{Quality: quality}); err != nil {
+		return nil, fmt.Errorf("encode jpeg: %w", err)
+	}
+	return buf.Bytes(), nil
+}
+
+// cut copies one area of the screen.
+func cut(img image.Image, z Area) (*image.RGBA, error) {
 	if img == nil || img.Bounds().Empty() {
 		return nil, fmt.Errorf("nothing to zoom into")
 	}
@@ -258,13 +316,7 @@ func (p Processor) Zoom(img image.Image, z Area) ([]byte, error) {
 	}
 	crop := image.NewRGBA(image.Rect(0, 0, r.Dx(), r.Dy()))
 	draw.Draw(crop, crop.Bounds(), img, r.Min, draw.Src)
-	scale := math.Min(3, math.Min(float64(p.MaxWidth)/float64(r.Dx()), float64(p.MaxWidth)/float64(r.Dy())))
-	out := resize(crop, max(1, int(float64(r.Dx())*scale)), max(1, int(float64(r.Dy())*scale)))
-	var buf bytes.Buffer
-	if err := jpeg.Encode(&buf, out, &jpeg.Options{Quality: max(p.JPEGQuality, 80)}); err != nil {
-		return nil, fmt.Errorf("encode jpeg: %w", err)
-	}
-	return buf.Bytes(), nil
+	return crop, nil
 }
 
 // Thumb is a tiny gray copy of the screen, to tell whether a step changed

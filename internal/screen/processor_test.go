@@ -6,6 +6,7 @@ import (
 	"image/color"
 	"image/draw"
 	"image/jpeg"
+	"image/png"
 	"testing"
 )
 
@@ -112,5 +113,37 @@ func TestThumbNoticesWhatMatters(t *testing.T) {
 	}
 	if before.Same(nil) {
 		t.Error("an unknown screen counts as the same one")
+	}
+}
+
+func TestZoomExactKeepsEveryPixel(t *testing.T) {
+	img := screenWith()
+	want := color.RGBA{R: 201, G: 34, B: 67, A: 255}
+	img.SetRGBA(1000, 600, want) // one pixel, between white ones
+	raw, mime, err := NewProcessor(1280, 75, false).ZoomExact(img, NewArea(500, 500, 600, 600))
+	if err != nil || mime != "image/png" {
+		t.Fatalf("%s %v", mime, err)
+	}
+	got, err := png.Decode(bytes.NewReader(raw))
+	if err != nil || got.Bounds().Dx() != 576 {
+		t.Fatalf("%v %v", got.Bounds(), err)
+	}
+	for y := range got.Bounds().Dy() {
+		for x := range got.Bounds().Dx() {
+			c := color.RGBAModel.Convert(got.At(x, y)).(color.RGBA)
+			in := x/3 == 1000-960 && y/3 == 600-540
+			if in && c != want || !in && c != (color.RGBA{255, 255, 255, 255}) {
+				t.Fatalf("pixel %d,%d is %v", x, y, c)
+			}
+		}
+	}
+
+	noise := image.NewRGBA(image.Rect(0, 0, 1920, 1080))
+	for i := range noise.Pix {
+		noise.Pix[i] = uint8(i * i >> 3)
+	}
+	raw, mime, err = NewProcessor(1280, 75, false).ZoomExact(noise, NewArea(0, 0, 1000, 1000))
+	if err != nil || len(raw) > 2<<20 {
+		t.Fatalf("a photo takes %d bytes as %s, %v", len(raw), mime, err)
 	}
 }

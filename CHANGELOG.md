@@ -19,7 +19,7 @@ All notable changes to Actilo. The project follows [Semantic Versioning](https:/
 - `actilo connect claude-code` adds Actilo to a coding agent as an MCP server. It also knows Codex, Claude Desktop, Cursor, Windsurf and Google Antigravity. `--remove` takes it out.
 - Install with one line on Windows, macOS and Linux. The script checks the SHA-256 of the installer first.
 - The **More** menu says when a new version is out. Actilo asks GitHub once a day and installs nothing by itself. Turn it off with `ACTILO_UPDATE_CHECK=off`.
-- Actilo zooms into small text and icons. MCP clients can do the same with `zoom` in `desktop_snapshot`.
+- Actilo zooms into small text and icons. MCP clients can do the same with `zoom` in `desktop_snapshot`, and get that part without loss, to check a design.
 - Actilo asks you when only you can decide, with answers to click. You can also type or say the answer.
 - When a step does nothing, Actilo is told so and tries another way. It also notices when it goes back and forth. It stops after five tries.
 - Actilo can propose a command line, or read and write a text file. You see all of it, and nothing happens before you allow it. Files that hold passwords or keys are refused. Turn it off with `ACTILO_COMMANDS=off`.
@@ -28,6 +28,7 @@ All notable changes to Actilo. The project follows [Semantic Versioning](https:/
 - Web pages of an MCP client open in a browser of its own, without your accounts. `ACTILO_AGENT_BROWSER=false` uses yours.
 
 ### Changed
+- Screenshots for MCP clients show the screen as it is, without the thin lines of the grid. `grid` in `desktop_snapshot` draws them.
 - On Windows, moving the mouse no longer stops an MCP client. Esc twice does. `ACTILO_SHARE_DESKTOP=false` brings back the old way.
 - The waves of light stay with the window of the agent: they go behind another window with it, and hide when it is minimized. Before, they stayed on the screen by themselves.
 - Screenshots are 1280 pixels wide and scaled better, so small text stays readable. They cost more tokens than before.

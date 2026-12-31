@@ -13,7 +13,7 @@ func toolSchemas() []map[string]any {
 				"When you only need control names and positions, use desktop_elements, which sends no image. " +
 				"Returns a JSON text part and an image part. All positions use a 0 to 1000 grid over the full screen, with 0,0 at the top left; only the cursor position is in pixels. " +
 				"The values of password fields are removed from the JSON by default, but the image shows everything visible on the screen. " +
-				"Set zoom to also get one part of the screen in full detail, as a second image, when text or icons are too small to read.",
+				"Set zoom to also get one part of the screen in full detail, as a second image without loss: when text or icons are too small to read, or to check colors, borders and spacing. Set grid to place a click where there is no control, such as on a canvas.",
 			"inputSchema": map[string]any{
 				"type": "object",
 				"properties": map[string]any{
@@ -21,6 +21,11 @@ func toolSchemas() []map[string]any {
 						"type":        "string",
 						"description": "Optional. Two opposite corners of the part to show in detail, X1,Y1 X2,Y2 on the 0 to 1000 grid. Positions in later calls stay those of the whole screen.",
 						"examples":    []string{"0,0 300,200"},
+					},
+					"grid": map[string]any{
+						"type":        "boolean",
+						"description": "Optional. Draw a thin line at every 100 of the 0 to 1000 grid on the first image. Off by default, so the picture shows the screen as it is.",
+						"examples":    []string{},
 					},
 				},
 				"additionalProperties": false,

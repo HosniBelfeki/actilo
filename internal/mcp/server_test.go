@@ -227,8 +227,17 @@ func TestSnapshotWithZoom(t *testing.T) {
 	if c, err := parts(nil); err != nil || len(c) != 2 {
 		t.Fatalf("%d parts, %v", len(c), err)
 	}
-	if c, err := parts(map[string]any{"zoom": "0,0 300,200"}); err != nil || len(c) != 3 || c[2]["type"] != "image" {
+	if c, err := parts(map[string]any{"zoom": "0,0 300,200"}); err != nil || len(c) != 3 || c[2]["mimeType"] != "image/png" {
 		t.Fatalf("%d parts, %v", len(c), err)
+	}
+	clean, _ := parts(nil)
+	lined, err := parts(map[string]any{"grid": true})
+	if err != nil || clean[1]["data"] == lined[1]["data"] {
+		t.Fatalf("the grid is the same with and without: %v", err)
+	}
+	again, _ := parts(nil)
+	if again[1]["data"] != clean[1]["data"] {
+		t.Fatal("the grid stays on")
 	}
 	if _, err := parts(map[string]any{"zoom": "the top left"}); err == nil {
 		t.Fatal("a zoom that makes no sense was accepted")
