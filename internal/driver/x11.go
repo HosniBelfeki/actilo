@@ -20,9 +20,9 @@ var geometryRe = regexp.MustCompile(`(\d+)x(\d+)`)
 // X11Driver controls any Linux or Docker X11/Xvfb desktop using standard X11
 // utilities (scrot / import, xdotool, xclip, xdg-open).
 type X11Driver struct {
+	overlayList
 	display  string
 	mu       sync.RWMutex
-	overlays []OverlayShape
 	heldKeys map[string]bool
 	tree     atspiReader
 	trust    bool // clicks on unread controls are fine here
@@ -322,51 +322,6 @@ func (x *X11Driver) CursorPosition(ctx context.Context) (Point, error) {
 		}
 	}
 	return pt, nil
-}
-
-// AddOverlay registers a HUD overlay shape for live streaming.
-func (x *X11Driver) AddOverlay(_ context.Context, shape OverlayShape) error {
-	x.mu.Lock()
-	defer x.mu.Unlock()
-	shape.CreatedAt = time.Now()
-	if shape.ID != "" {
-		filtered := x.overlays[:0]
-		for _, o := range x.overlays {
-			if o.ID != shape.ID {
-				filtered = append(filtered, o)
-			}
-		}
-		x.overlays = filtered
-	}
-	x.overlays = append(x.overlays, shape)
-	return nil
-}
-
-// ClearOverlays clears one or all overlay shapes.
-func (x *X11Driver) ClearOverlays(_ context.Context, id string) error {
-	x.mu.Lock()
-	defer x.mu.Unlock()
-	if strings.TrimSpace(id) == "" {
-		x.overlays = nil
-		return nil
-	}
-	filtered := x.overlays[:0]
-	for _, o := range x.overlays {
-		if o.ID != id {
-			filtered = append(filtered, o)
-		}
-	}
-	x.overlays = filtered
-	return nil
-}
-
-// Overlays returns active HUD overlay shapes.
-func (x *X11Driver) Overlays() []OverlayShape {
-	x.mu.RLock()
-	defer x.mu.RUnlock()
-	out := make([]OverlayShape, len(x.overlays))
-	copy(out, x.overlays)
-	return out
 }
 
 func (x *X11Driver) screenSize(ctx context.Context) (int, int) {

@@ -842,13 +842,16 @@ func (e *Engine) executeCommand(
 		}
 		px, py := screen.MapNormalized(found.X, found.Y, w, h)
 		e.setAgentMoving(true, px, py)
-		err = e.driver.Click(ctx, px, py, "left", 1)
+		err = driver.ClickElement(ctx, e.driver, *found, px, py)
 		e.setAgentMoving(false, px, py)
 
 	case dsl.CmdMove:
 		var px, py int
 		if cmd.Relative {
-			cur, _ := e.driver.CursorPosition(ctx)
+			cur, perr := e.driver.CursorPosition(ctx)
+			if perr != nil {
+				return false, false, perr
+			}
 			px = cur.X + cmd.DeltaX
 			py = cur.Y + cmd.DeltaY
 		} else {

@@ -27,6 +27,35 @@ type Element struct {
 	Width    int    `json:"width"`  // Normalized 0..1000 width
 	Height   int    `json:"height"` // Normalized 0..1000 height
 	Redacted bool   `json:"redacted,omitempty"`
+
+	// NoPosition means that the desktop does not tell where the control is. It
+	// can only be clicked by id.
+	NoPosition bool `json:"no_position,omitempty"`
+
+	ref string // names the control in the app, when the driver knows it
+}
+
+// SameControl reports whether two elements are one control of the app. known
+// is false when the driver has no lasting name for them.
+func (e Element) SameControl(other Element) (same, known bool) {
+	if e.ref == "" || other.ref == "" {
+		return false, false
+	}
+	return e.ref == other.ref && e.Role == other.Role && e.Label == other.Label, true
+}
+
+// ClickElement clicks a control of the list: at (px, py), or through its app
+// when its position is not known.
+func ClickElement(ctx context.Context, d DesktopDriver, el Element, px, py int) error {
+	if !el.NoPosition {
+		return d.Click(ctx, px, py, "left", 1)
+	}
+	if c, ok := d.(interface {
+		clickElement(context.Context, Element) error
+	}); ok {
+		return c.clickElement(ctx, el)
+	}
+	return errors.New("the position of this control is not known")
 }
 
 // OverlayShape represents a visual guide rendered on top of the desktop.

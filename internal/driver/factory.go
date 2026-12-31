@@ -10,21 +10,25 @@ import (
 	"github.com/HosniBelfeki/actilo/pkg/config"
 )
 
-// linuxDesktop refuses a real Linux desktop that Actilo cannot use, and says
-// why. The demo desktop would look as if Actilo worked. Without any desktop, as
-// on a server, there is nothing to refuse.
-func linuxDesktop(env func(string) string, x11Tools bool) error {
+// linuxDriver picks the driver for a Linux desktop: Wayland first, then X11. A
+// desktop that Actilo cannot use is an error that says why, because the demo
+// desktop would look as if Actilo worked. Only without any desktop, as on a
+// server, is the demo used.
+func linuxDriver(env func(string) string, x11Tools bool) (config.DriverKind, error) {
 	if env("WAYLAND_DISPLAY") != "" || strings.EqualFold(env("XDG_SESSION_TYPE"), "wayland") {
-		return errors.New("this is a Wayland session, and Actilo cannot control Wayland desktops yet. Log in to an X11 (Xorg) session if your system has one, or use --driver mock for the demo")
+		return config.DriverWayland, nil
 	}
-	if (env("DISPLAY") != "" || env("ACTILO_DISPLAY") != "") && !x11Tools {
-		return errors.New("Actilo needs xdotool and scrot on this desktop. Install them, for example with: sudo apt install xdotool scrot xclip")
+	if x11Tools {
+		return config.DriverX11, nil
 	}
-	return nil
+	if env("DISPLAY") != "" || env("ACTILO_DISPLAY") != "" {
+		return "", errors.New("Actilo needs xdotool and scrot on this desktop. Install them, for example with: sudo apt install xdotool scrot xclip")
+	}
+	return config.DriverMock, nil
 }
 
 // NewDriver instantiates the requested desktop driver or auto-detects
-// Windows, macOS or X11, and falls back to the mock desktop.
+// Windows, macOS, Wayland or X11, and falls back to the mock desktop.
 func NewDriver(cfg config.Config) (DesktopDriver, error) {
 	switch cfg.Driver {
 	case config.DriverMock:
@@ -44,6 +48,8 @@ func NewDriver(cfg config.Config) (DesktopDriver, error) {
 			return nil, fmt.Errorf("x11 driver requested for display %q, but xdotool or scrot/import is unavailable", cfg.Display)
 		}
 		return newX11(cfg), nil
+	case config.DriverWayland:
+		return newWayland(cfg)
 	case config.DriverAuto, "":
 		if runtime.GOOS == "windows" {
 			return NewWindowsDriver(), nil
@@ -52,9 +58,12 @@ func NewDriver(cfg config.Config) (DesktopDriver, error) {
 			return NewMacDriver(), nil
 		}
 		if runtime.GOOS == "linux" {
-			if err := linuxDesktop(os.Getenv, X11Available(cfg.Display)); err != nil {
+			kind, err := linuxDriver(os.Getenv, X11Available(cfg.Display))
+			if err != nil {
 				return nil, err
 			}
+			cfg.Driver = kind
+			return NewDriver(cfg)
 		}
 		if X11Available(cfg.Display) {
 			return newX11(cfg), nil

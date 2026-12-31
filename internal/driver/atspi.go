@@ -17,6 +17,15 @@ type atspiNode struct {
 	Name       string
 	Value      string
 	X, Y, W, H int
+	Ref        string // bus name and path of the object
+}
+
+// atspiWindow is the window in front with its controls. Box is x, y, width and
+// height, as the app reports them.
+type atspiWindow struct {
+	Title string
+	Box   [4]int
+	Nodes []atspiNode
 }
 
 // atspiControls are the roles a person can act on. The names are the ones
@@ -52,21 +61,58 @@ func atspiElements(nodes []atspiNode, w, h int, redactPasswords bool) []Element 
 		if cx < 0 || cy < 0 || cx > 1000 || cy > 1000 {
 			continue
 		}
-		e := Element{
-			ID:     len(out) + 1,
-			Role:   n.Role,
-			Label:  strings.TrimSpace(n.Name),
-			Value:  strings.TrimSpace(n.Value),
-			X:      int(math.Round(cx)),
-			Y:      int(math.Round(cy)),
-			Width:  int(math.Round(float64(n.W) / float64(w) * 1000)),
-			Height: int(math.Round(float64(n.H) / float64(h) * 1000)),
-		}
-		if n.Role == "password text" {
-			e.Redacted = redactPasswords
-			e.Value = ""
-		}
+		e := n.element(len(out)+1, redactPasswords)
+		e.X, e.Y = int(math.Round(cx)), int(math.Round(cy))
+		e.Width = int(math.Round(float64(n.W) / float64(w) * 1000))
+		e.Height = int(math.Round(float64(n.H) / float64(h) * 1000))
 		out = append(out, e)
 	}
 	return out
+}
+
+// atspiUnplaced converts nodes of a window whose place is not known.
+func atspiUnplaced(nodes []atspiNode, redactPasswords bool) []Element {
+	var out []Element
+	for _, n := range nodes {
+		if n.W <= 0 || n.H <= 0 {
+			continue
+		}
+		e := n.element(len(out)+1, redactPasswords)
+		e.NoPosition = true
+		out = append(out, e)
+	}
+	return out
+}
+
+func (n atspiNode) element(id int, redactPasswords bool) Element {
+	e := Element{ID: id, Role: n.Role, Label: strings.TrimSpace(n.Name), Value: strings.TrimSpace(n.Value), ref: n.Ref}
+	if n.Role == "password text" {
+		e.Redacted = redactPasswords
+		e.Value = ""
+	}
+	return e
+}
+
+// atspiAction picks the action that does what a click does. Names differ from
+// toolkit to toolkit. It returns -1 when none fits, so that nothing is pressed
+// by guessing.
+func atspiAction(names []string) int {
+	for _, want := range []string{"click", "press", "dodefault", "jump", "toggle", "select", "open", "activate"} {
+		for i, name := range names {
+			if strings.ToLower(strings.ReplaceAll(strings.TrimSpace(name), " ", "")) == want {
+				return i
+			}
+		}
+	}
+	return -1
+}
+
+// atspiTakesText reports roles where the first action sends the form, so a
+// click must only put the keyboard there.
+func atspiTakesText(role string) bool {
+	switch role {
+	case "entry", "text", "password text", "spin button":
+		return true
+	}
+	return false
 }

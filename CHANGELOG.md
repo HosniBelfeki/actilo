@@ -9,12 +9,15 @@ All notable changes to Actilo. The project follows [Semantic Versioning](https:/
 - On Linux, an error while typing no longer repeats the text that was typed.
 
 ### Added
-- On Linux (X11), Actilo reads the buttons, fields and links of the window in front, so it can click them by name and see what is risky. It works with apps that support accessibility (AT-SPI2). For other apps, clicks need your approval.
+- Actilo controls Wayland desktops: GNOME and KDE Plasma, through the desktop portal. Your desktop asks you once, shows that the screen is shared, and can end it at any time. Wayland now comes before X11. It was tested on GNOME 46 and Plasma 6.6, without a physical screen. It controls one monitor, and most clicks by position need your approval, because Wayland does not tell apps where windows are.
+- On Wayland, Actilo can write text in any language, also when the keyboard layout does not have the characters. Such text goes through the clipboard, and text that you copied while Actilo runs is put back.
+- On Linux, Actilo reads the buttons, fields and links of the window in front, so it can click them by name and see what is risky. It works with apps that support accessibility (AT-SPI2). For other apps, clicks need your approval.
 - `ACTILO_TRUST_DESKTOP=true` allows clicks on controls that cannot be read, for a Linux desktop that holds nothing of value. The Docker sandbox sets it.
 
 ### Changed
 - On macOS, Actilo reads up to 400 controls of a window, and deeper. Before, it stopped at 120.
-- On a Wayland desktop, or without xdotool and scrot, Actilo says what is missing and stops. Before, it could open its demo desktop and look as if it worked. Wayland support comes next.
+- On a Linux desktop that Actilo cannot control, it says what is missing and stops. Before, it could open its demo desktop and look as if it worked.
+- The Linux menu entry is now `io.github.actilo.desktop`, the name that desktops use to show which app asks for permission.
 
 ## 0.3.0 (29 December 2026)
 

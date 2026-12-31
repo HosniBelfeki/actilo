@@ -61,6 +61,9 @@ The run pauses, the HUD shows an approval card and an amber border, and the targ
 ## Human control
 
 - Esc twice (global hotkey on Windows, or in the HUD), the Stop button, or moving the mouse more than `mouse_takeover_px` stops the run and releases held keys.
+- On Wayland, moving the mouse does not stop a run, because the desktop does not tell apps where the mouse is. Use the Stop button, or end the screen sharing from the desktop's own indicator. After that Actilo cannot act until you restart it and allow it again.
+- On Wayland, Actilo often does not know where a control is, only its name. It then clicks controls through the app, and a click by position needs an approval.
+- On Wayland, text with characters that are not plain English letters goes through the clipboard, when you allowed it. Actilo reads the text that is there only to put it back, and sends it nowhere. Text you copied before Actilo started, and copied pictures or files, may not be put back.
 - The same applies to `desktop_act` and `desktop_task` from an MCP client. Esc twice works on Windows. On macOS and Linux, moving the mouse stops `desktop_act` while it types, presses keys or waits, and between two calls. After a stop, both tools are refused for 10 seconds, and the agent is told to ask you before it goes on.
 - On Windows, waves of light around the window it works in, the agent's own cursor and a badge show that an MCP client is acting. The badge shows the name the client gives itself, which is not proof of who it is. Typed text is never shown. The layer is left out of screen captures, and `ACTILO_PRESENCE=false` turns it off (stopping still works).
 - Typing in the HUD or the pill while a run is active steers it; completed steps are not repeated.

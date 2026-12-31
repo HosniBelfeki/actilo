@@ -4,6 +4,7 @@ package driver
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"sync"
 	"time"
@@ -47,7 +48,7 @@ func (a *atspiReader) bus(ctx context.Context) (*dbus.Conn, error) {
 	if a.conn != nil && a.conn.Connected() {
 		return a.conn, nil
 	}
-	session, err := dbus.ConnectSessionBus()
+	session, err := sessionBus()
 	if err != nil {
 		return nil, err
 	}
@@ -75,29 +76,105 @@ func (a *atspiReader) bus(ctx context.Context) (*dbus.Conn, error) {
 // read returns the controls of the window in front. ErrControlsUnread means
 // that no app says it has the window in front, or that it did not answer.
 func (a *atspiReader) read(ctx context.Context) ([]atspiNode, error) {
-	ctx, cancel := context.WithTimeout(ctx, atspiBudget)
-	defer cancel()
+	win, err := a.readWindow(ctx)
+	return win.Nodes, err
+}
+
+func (a *atspiReader) walk(ctx context.Context) (*atspiWalk, error) {
 	conn, err := a.bus(ctx)
 	if err != nil {
-		return nil, ErrControlsUnread
+		return nil, err
 	}
-	w := &atspiWalk{ctx: ctx, conn: conn, slots: make(chan struct{}, atspiWorkers)}
-	win, ok := w.activeWindow()
+	return &atspiWalk{ctx: ctx, conn: conn, slots: make(chan struct{}, atspiWorkers)}, nil
+}
+
+// title returns the name of the window in front, or "".
+func (a *atspiReader) title(ctx context.Context) string {
+	ctx, cancel := context.WithTimeout(ctx, atspiBudget)
+	defer cancel()
+	w, err := a.walk(ctx)
+	if err != nil {
+		return ""
+	}
+	if win, _, ok := w.activeWindow(); ok {
+		return w.name(win)
+	}
+	return ""
+}
+
+func (a *atspiReader) readWindow(ctx context.Context) (atspiWindow, error) {
+	var out atspiWindow
+	ctx, cancel := context.WithTimeout(ctx, atspiBudget)
+	defer cancel()
+	w, err := a.walk(ctx)
+	if err != nil {
+		return out, ErrControlsUnread
+	}
+	win, shell, ok := w.activeWindow()
 	if !ok {
-		return nil, ErrControlsUnread
+		return out, ErrControlsUnread
+	}
+	w.partial = shell // an app without accessibility may be behind it
+	out.Title = w.name(win)
+	if box, err := w.extents(win); err == nil {
+		out.Box = box
 	}
 	w.wg.Add(1)
 	w.visit(win, 0)
 	w.wg.Wait()
 	// Order must not depend on which answer came first.
 	sortAtspi(w.nodes)
+	out.Nodes = w.nodes
 	if len(w.nodes) == 0 {
-		return nil, ErrControlsUnread // it may draw its controls by itself
+		return out, ErrControlsUnread // it may draw its controls by itself
 	}
 	if w.partial || ctx.Err() != nil {
-		return w.nodes, ErrControlsPartial
+		return out, ErrControlsPartial
 	}
-	return w.nodes, nil
+	return out, nil
+}
+
+// press clicks a control through its app, after checking that it is still the
+// one from the list. A text field gets the keyboard instead.
+func (a *atspiReader) press(ctx context.Context, el Element) error {
+	gone := fmt.Errorf("control %d (%s %q) changed since it was read; nothing was clicked", el.ID, el.Role, el.Label)
+	i := strings.Index(el.ref, "/")
+	if i <= 0 {
+		return gone
+	}
+	r := atspiRef{Name: el.ref[:i], Path: dbus.ObjectPath(el.ref[i:])}
+	ctx, cancel := context.WithTimeout(ctx, atspiBudget)
+	defer cancel()
+	w, err := a.walk(ctx)
+	if err != nil {
+		return err
+	}
+	var role string
+	if err := w.call(r, atspiAccessible+".GetRoleName").Store(&role); err != nil || role != el.Role ||
+		strings.TrimSpace(w.name(r)) != el.Label || !has(w.states(r), stateShowing) {
+		return gone
+	}
+	var ok bool
+	if atspiTakesText(role) {
+		if err := w.call(r, "org.a11y.atspi.Component.GrabFocus").Store(&ok); err != nil || !ok {
+			return fmt.Errorf("%s %q did not take the keyboard", el.Role, el.Label)
+		}
+		return nil
+	}
+	var actions []struct{ Name, Description, Keys string }
+	_ = w.call(r, "org.a11y.atspi.Action.GetActions").Store(&actions)
+	names := make([]string, len(actions))
+	for i, act := range actions {
+		names[i] = act.Name
+	}
+	n := atspiAction(names)
+	if n < 0 {
+		return fmt.Errorf("%s %q cannot be clicked by id; use its position in the screenshot", el.Role, el.Label)
+	}
+	if err := w.call(r, "org.a11y.atspi.Action.DoAction", int32(n)).Store(&ok); err != nil || !ok {
+		return fmt.Errorf("%s %q did not react to the click", el.Role, el.Label)
+	}
+	return nil
 }
 
 type atspiWalk struct {
@@ -128,6 +205,21 @@ func (w *atspiWalk) children(r atspiRef) ([]atspiRef, error) {
 	return out, err
 }
 
+func (w *atspiWalk) name(r atspiRef) string {
+	var v dbus.Variant
+	if w.call(r, "org.freedesktop.DBus.Properties.Get", atspiAccessible, "Name").Store(&v) != nil {
+		return ""
+	}
+	s, _ := v.Value().(string)
+	return s
+}
+
+func (w *atspiWalk) extents(r atspiRef) ([4]int, error) {
+	var b struct{ X, Y, W, H int32 }
+	err := w.call(r, "org.a11y.atspi.Component.GetExtents", uint32(0)).Store(&b)
+	return [4]int{int(b.X), int(b.Y), int(b.W), int(b.H)}, err
+}
+
 func (w *atspiWalk) states(r atspiRef) uint64 {
 	var s []uint32
 	if w.call(r, atspiAccessible+".GetState").Store(&s) != nil || len(s) < 2 {
@@ -140,12 +232,19 @@ func has(states uint64, bit uint) bool { return states&(1<<bit) != 0 }
 
 // activeWindow finds the window that has the keyboard, over all apps. An app
 // that hangs must not hold up the others, so each is asked on its own.
-func (w *atspiWalk) activeWindow() (atspiRef, bool) {
+//
+// The panel and the overview of GNOME are a window too, which can say that it
+// is active. It only counts, with shell true, when no app says so.
+func (w *atspiWalk) activeWindow() (win atspiRef, shell, ok bool) {
 	apps, err := w.children(atspiRef{"org.a11y.atspi.Registry", atspiRoot})
 	if err != nil {
-		return atspiRef{}, false
+		return atspiRef{}, false, false
 	}
-	found := make(chan atspiRef, len(apps)*4+1)
+	type claim struct {
+		win   atspiRef
+		shell bool
+	}
+	claims := make(chan claim, len(apps)*4+1)
 	var wg sync.WaitGroup
 	for _, app := range apps {
 		wg.Add(1)
@@ -155,28 +254,38 @@ func (w *atspiWalk) activeWindow() (atspiRef, bool) {
 			for _, win := range wins {
 				if s := w.states(win); has(s, stateActive) && has(s, stateShowing) {
 					select {
-					case found <- win:
+					case claims <- claim{win, w.name(app) == "gnome-shell"}:
 					default:
 					}
 				}
 			}
 		}()
 	}
-	go func() { wg.Wait(); close(found) }()
-	win, ok := <-found
-	if !ok {
-		return atspiRef{}, false
-	}
-	// Two apps that both claim the front would make the list a guess.
-	select {
-	case other, more := <-found:
-		if more && other != win {
-			return atspiRef{}, false
+	go func() { wg.Wait(); close(claims) }()
+
+	var late <-chan time.Time // how long to wait for others after the first
+	for {
+		select {
+		case c, more := <-claims:
+			switch {
+			case !more:
+				return win, shell, ok
+			case !ok || shell && !c.shell:
+				win, shell, ok = c.win, c.shell, true
+				late = time.After(60 * time.Millisecond)
+				if shell {
+					late = time.After(300 * time.Millisecond)
+				}
+			case !c.shell && c.win != win:
+				// Two apps that both claim the front would make the list a guess.
+				return atspiRef{}, false, false
+			}
+		case <-late:
+			return win, shell, ok
+		case <-w.ctx.Done():
+			return win, shell, ok
 		}
-	case <-time.After(60 * time.Millisecond):
-	case <-w.ctx.Done():
 	}
-	return win, true
 }
 
 // visit reads one node and then its children, side by side. Parts that are not
@@ -243,16 +352,12 @@ func (w *atspiWalk) cut() {
 }
 
 func (w *atspiWalk) control(r atspiRef, role string) (atspiNode, bool) {
-	var box struct{ X, Y, W, H int32 }
-	if w.call(r, "org.a11y.atspi.Component.GetExtents", uint32(0)).Store(&box) != nil {
+	box, err := w.extents(r)
+	if err != nil {
 		w.cut() // it is there, but nobody knows where
 		return atspiNode{}, false
 	}
-	n := atspiNode{Role: role, X: int(box.X), Y: int(box.Y), W: int(box.W), H: int(box.H)}
-	var name dbus.Variant
-	if w.call(r, "org.freedesktop.DBus.Properties.Get", atspiAccessible, "Name").Store(&name) == nil {
-		n.Name, _ = name.Value().(string)
-	}
+	n := atspiNode{Role: role, Name: w.name(r), X: box[0], Y: box[1], W: box[2], H: box[3], Ref: r.Name + string(r.Path)}
 	if role == "entry" || role == "text" {
 		_ = w.call(r, "org.a11y.atspi.Text.GetText", int32(0), int32(atspiMaxText)).Store(&n.Value)
 	}
