@@ -7,6 +7,7 @@ All notable changes to Actilo. The project follows [Semantic Versioning](https:/
 ### Fixed
 - Actilo works again with a new key. The models it picked by default for Anthropic, OpenRouter and Vercel had been retired, and OpenAI's current models refused the settings it sent, so the first task ended with an error. The defaults are now GPT-6.2 Sol, Claude Sonnet 5.6 and Gemini 3.8 Flash. When a service refuses a setting, Actilo leaves it out and tries again.
 - `--model` and the model in the config file are kept for every provider. Before, some providers replaced them with their default.
+- A short break of the internet connection no longer ends a task. Actilo notices a dead connection in about 10 seconds, connects again and goes on. Before, it waited about 20 seconds and stopped with a TCP error.
 - When a model service refuses a request, Actilo says why in plain words and what to do: no credit left, a wrong key, or a model that is not offered. Before, it showed the raw answer.
 - A reply that the model service cuts off no longer runs its last, half-written command.
 - After you approve a step with the mouse, Actilo goes on. It could take that move for you taking control.

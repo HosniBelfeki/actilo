@@ -435,6 +435,7 @@ func (e *Engine) runWithAudio(ctx context.Context, goal string, initialAudio []b
 	turn := 0
 	var check doneCheck
 	badReply := false
+	dropped := 0
 
 	finish := func(s string, confirmed bool) (RunResult, error) {
 		if modes.Mode(e.modeString()).Simulates() {
@@ -528,6 +529,7 @@ func (e *Engine) runWithAudio(ctx context.Context, goal string, initialAudio []b
 		before := screen.NewThumb(raw)
 		var zoomJPEG []byte
 		zoomArea := ""
+		shown := zoom
 		if zoom != nil {
 			if zoomJPEG, err = e.processor.Zoom(raw, *zoom); err == nil {
 				zoomArea = fmt.Sprintf("%d,%d %d,%d", zoom.X1, zoom.Y1, zoom.X2, zoom.Y2)
@@ -566,6 +568,10 @@ func (e *Engine) runWithAudio(ctx context.Context, goal string, initialAudio []b
 			if runCtx.Err() != nil {
 				break
 			}
+			var lost provider.Unreachable
+			if errors.As(sErr, &lost) {
+				rec.Record(trace.Event{Turn: turn, Type: "connection_lost", Detail: lost.Cause.Error()})
+			}
 			return fail(turn, sErr.Error(), sErr)
 		}
 
@@ -574,6 +580,7 @@ func (e *Engine) runWithAudio(ctx context.Context, goal string, initialAudio []b
 		var mutating bool
 		var quitting bool
 		var steeredMidTurn bool
+		var cutOff bool // the connection was lost during the answer
 
 		// The model must keep sending: a silent stream would leave the run
 		// hanging ("stuck"), so each wait is bounded.
@@ -607,7 +614,16 @@ func (e *Engine) runWithAudio(ctx context.Context, goal string, initialAudio []b
 				if runCtx.Err() != nil {
 					break
 				}
-				return fail(turn, "The model returned an error: "+chunk.Err.Error(), chunk.Err)
+				var lost provider.Unreachable
+				if errors.As(chunk.Err, &lost) && dropped < maxDropped {
+					// The answer stopped in the middle. What it did so far is in the
+					// history, so the next turn goes on from the new screen.
+					dropped++
+					cutOff = true
+					rec.Record(trace.Event{Turn: turn, Type: "connection_lost", Detail: lost.Cause.Error()})
+					break
+				}
+				return fail(turn, chunk.Err.Error(), chunk.Err)
 			}
 			if chunk.Done {
 				break
@@ -691,7 +707,18 @@ func (e *Engine) runWithAudio(ctx context.Context, goal string, initialAudio []b
 		idle.Stop()
 		turnCancel()
 
-		if doneSummary == "" && !steeredMidTurn && runCtx.Err() == nil {
+		if cutOff && len(executedLines) == 0 && runCtx.Err() == nil {
+			// Nothing was done yet: ask again, with everything that came with it.
+			pendingSteer, pendingAudio, answer, output = turnIn.SteeringNote, turnIn.AudioWAV, turnIn.Answer, turnIn.Output
+			zoom, badReply = shown, turnIn.BadReply
+			turn--
+			continue
+		}
+		if !cutOff {
+			dropped = 0
+		}
+
+		if doneSummary == "" && !steeredMidTurn && !cutOff && runCtx.Err() == nil {
 			stuck = 0
 			if len(executedLines) == 0 {
 				if badReplies++; badReplies >= 3 {
@@ -1470,6 +1497,10 @@ func (e *Engine) runSteps(ctx context.Context, runID string, started time.Time, 
 	e.emit(Event{Type: "done", State: StateCompleted, Turn: 1, Message: summary})
 	return RunResult{RunID: runID, State: StateCompleted, Summary: summary, Turns: 1, ActionsRun: actions, Duration: time.Since(started), Events: rec.Events()}, nil
 }
+
+// maxDropped is how many answers in a row may be cut off by the network before
+// the run ends.
+const maxDropped = 3
 
 func (e *Engine) streamIdle() time.Duration {
 	if e.cfg.StreamIdleTimeout > 0 {

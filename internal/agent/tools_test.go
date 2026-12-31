@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -209,5 +210,56 @@ func TestOldTurnsLoseTheirControls(t *testing.T) {
 	}
 	if !strings.Contains(got[1].Text, "Save") || !strings.Contains(turn.Text, "Save") {
 		t.Fatal("a recent turn lost its controls")
+	}
+}
+
+// cutBrain loses the connection in the turns that lost says.
+type cutBrain struct {
+	recordingBrain
+	lost map[int]bool
+	n    int
+}
+
+func (b *cutBrain) StreamTurn(ctx context.Context, in provider.TurnInput) (<-chan provider.StreamChunk, error) {
+	b.n++
+	src, err := b.recordingBrain.StreamTurn(ctx, in)
+	if err != nil || !b.lost[b.n] {
+		return src, err
+	}
+	out := make(chan provider.StreamChunk, 8)
+	for c := range src {
+		if !c.Done {
+			out <- c
+		}
+	}
+	out <- provider.StreamChunk{Err: provider.Unreachable{Service: "X", Cause: io.ErrUnexpectedEOF}}
+	close(out)
+	return out, nil
+}
+
+func TestRunGoesOnAfterALostConnection(t *testing.T) {
+	brain := &cutBrain{lost: map[int]bool{2: true, 3: true}, recordingBrain: recordingBrain{turns: [][]string{
+		{"ask Which one? | A | B"}, {""}, {"press Tab"}, {"done Finished"},
+	}}}
+	eng := NewEngine(quick(), driver.NewMockDriver(), brain)
+	onEvent(t, eng, "question", func(Event) { eng.Steer("B") })
+	res, err := eng.Run(context.Background(), "fill the form")
+	if err != nil || res.State != StateCompleted || res.ActionsRun != 1 || res.Turns != 3 {
+		t.Fatalf("%+v %v", res, err)
+	}
+	// The answer of the user was in the turn that got lost, and comes again.
+	if !strings.Contains(brain.seen[2].Answer, `"B"`) || brain.seen[3].Answer != "" {
+		t.Fatalf("answers: %q, %q", brain.seen[2].Answer, brain.seen[3].Answer)
+	}
+	// The step before the second loss ran once, and the model knows about it.
+	h := brain.seen[3].History
+	if h[len(h)-1].Text != "press Tab" {
+		t.Fatalf("history ends with %q", h[len(h)-1].Text)
+	}
+
+	brain = &cutBrain{lost: map[int]bool{1: true, 2: true, 3: true, 4: true, 5: true}, recordingBrain: recordingBrain{turns: [][]string{{""}, {""}, {""}, {""}, {""}}}}
+	res, err = NewEngine(quick(), driver.NewMockDriver(), brain).Run(context.Background(), "fill the form")
+	if err == nil || res.State != StateError || brain.n != maxDropped+1 || !strings.Contains(res.Summary, "internet connection") {
+		t.Fatalf("%d turns, %+v %v", brain.n, res, err)
 	}
 }

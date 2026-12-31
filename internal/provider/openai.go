@@ -9,9 +9,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
-	"time"
 
-	"github.com/HosniBelfeki/actilo/internal/egress"
 	"github.com/HosniBelfeki/actilo/pkg/config"
 )
 
@@ -33,7 +31,7 @@ func NewOpenAIBrain(cfg config.Config) *OpenAIBrain {
 		baseURL: strings.TrimRight(cfg.BaseURL, "/"),
 		apiKey:  cfg.APIKey,
 		model:   cfg.Model,
-		client:  egress.FromEnv(cfg.BaseURL).Client(&http.Client{Timeout: 90 * time.Second}),
+		client:  serviceClient(cfg.BaseURL),
 	}
 }
 
@@ -129,12 +127,12 @@ func (o *OpenAIBrain) StreamTurn(ctx context.Context, in TurnInput) (<-chan Stre
 	go func() {
 		defer close(ch)
 		defer resp.Body.Close()
-		parseOpenAISSE(ctx, resp.Body, ch)
+		parseOpenAISSE(ctx, o.name, resp.Body, ch)
 	}()
 	return ch, nil
 }
 
-func parseOpenAISSE(ctx context.Context, r io.Reader, ch chan<- StreamChunk) {
+func parseOpenAISSE(ctx context.Context, name string, r io.Reader, ch chan<- StreamChunk) {
 	scanner := bufio.NewScanner(r)
 	scanner.Buffer(make([]byte, 0, 64*1024), 2*1024*1024)
 
@@ -201,7 +199,7 @@ func parseOpenAISSE(ctx context.Context, r io.Reader, ch chan<- StreamChunk) {
 	}
 
 	if err := scanner.Err(); err != nil && ctx.Err() == nil {
-		ch <- StreamChunk{Err: err}
+		ch <- StreamChunk{Err: streamError(name, err)}
 		return
 	}
 	flushLine()

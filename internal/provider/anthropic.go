@@ -9,9 +9,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
-	"time"
 
-	"github.com/HosniBelfeki/actilo/internal/egress"
 	"github.com/HosniBelfeki/actilo/pkg/config"
 )
 
@@ -29,7 +27,7 @@ func NewAnthropicBrain(cfg config.Config) *AnthropicBrain {
 		baseURL: strings.TrimRight(cfg.BaseURL, "/"),
 		apiKey:  cfg.APIKey,
 		model:   cfg.Model,
-		client:  egress.FromEnv(cfg.BaseURL).Client(&http.Client{Timeout: 90 * time.Second}),
+		client:  serviceClient(cfg.BaseURL),
 	}
 }
 
@@ -168,7 +166,7 @@ func parseAnthropicSSE(ctx context.Context, r io.Reader, ch chan<- StreamChunk) 
 		}
 	}
 	if err := scanner.Err(); err != nil && ctx.Err() == nil {
-		ch <- StreamChunk{Err: err}
+		ch <- StreamChunk{Err: streamError("anthropic", err)}
 		return
 	}
 	flushLine()
