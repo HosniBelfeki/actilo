@@ -1,0 +1,41 @@
+name: GNOME
+
+# Tests the Wayland driver of this repository on a real GNOME desktop. It only
+# runs when someone starts it.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gnome-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  wayland:
+    name: Wayland on GNOME
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27.x"
+      - name: Install GNOME
+        run: |
+          sudo apt-get update -q
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -yq --no-install-recommends \
+            gnome-shell gnome-session-bin gnome-settings-daemon xdg-desktop-portal xdg-desktop-portal-gnome xdg-desktop-portal-gtk \
+            pipewire wireplumber at-spi2-core dbus-bin libglib2.0-bin fonts-dejavu-core adwaita-icon-theme \
+            gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-pipewire \
+            python3-gi gir1.2-gtk-3.0 gir1.2-atspi-2.0
+      - name: Let Actilo control the desktop
+        run: bash test/gnome/run.sh gnome-results
+      - name: Keep the picture and the logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: gnome-results
+          path: gnome-results
+          retention-days: 7
