@@ -349,8 +349,12 @@ async function showModelSheet() {
             const res = await engine.api(`/api/models?provider=${encodeURIComponent(id)}`);
             models = res.models;
             note.className = res.error ? "note warn" : "note";
+            if (res.error && info?.needs_key) {
+                keyBox.replaceChildren(keyForm(info, note).row); // the key may have expired
+                keyBox.hidden = false;
+            }
             note.textContent = res.error
-                ? "Couldn't load the list. Type a model id and press Enter."
+                ? "Couldn't load the list. Paste a new key, or type a model id and press Enter."
                 : `${models.length} models · pick one that can see images`;
         }
         catch {
@@ -572,7 +576,10 @@ function tap() {
     clearTimeout(tapTimer);
     tapTimer = window.setTimeout(() => app.classList.remove("tap"), 720);
 }
-engine.on("model", (ev) => showModel(String(ev.meta?.provider ?? current.provider), ev.message ?? ""));
+engine.on("model", (ev) => {
+    showModel(String(ev.meta?.provider ?? current.provider), ev.message ?? "");
+    void speaker.refresh(); // another provider can mean another ear
+});
 engine.on("ui_trigger", (kind) => {
     if (kind === "toggle_listen") {
         if (isDesktop)
@@ -651,7 +658,8 @@ async function toggleVoice() {
     }
     micBtn.classList.add("is-on");
     micBtn.setAttribute("aria-pressed", "true");
-    setState("listening", "Listening… tap the mic to stop");
+    const by = speaker.status?.stt.by;
+    setState("listening", by ? `Listening… ${by} turns your voice into text` : "Listening… tap the mic to stop");
     await voice.start({
         onLevel: (l) => {
             const v = l.toFixed(2);
@@ -682,9 +690,7 @@ async function toggleVoice() {
                 else if (r?.text)
                     setState(running ? "working" : "thinking", `“${r.text}”`);
             })
-                .catch(() => setState("error", speaker.status?.stt.configured
-                ? "Speech-to-text failed. Check ACTILO_STT_URL."
-                : "Voice needs speech-to-text (ACTILO_STT_URL) or a model that accepts audio."));
+                .catch((err) => setState("error", (err instanceof ApiError && err.detail) || "I could not hear that. Try again."));
         },
         onEnd: (err) => {
             micBtn.classList.remove("is-on", "is-speaking");

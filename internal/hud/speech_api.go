@@ -66,6 +66,7 @@ func (s *Server) handleSpeechStatus(w http.ResponseWriter, r *http.Request) {
 	ttsOK, reason := s.speech.TTSStatus(r.Context())
 	local := s.local.Status()
 	voice := s.speech.Voice()
+	listener, canListen := s.speech.Listener()
 	if local.Installed {
 		voice = local.Voice
 	}
@@ -79,7 +80,8 @@ func (s *Server) handleSpeechStatus(w http.ResponseWriter, r *http.Request) {
 		"local": local,
 		"live":  s.liveStatus(),
 		"stt": map[string]any{
-			"configured": s.speech.STTConfigured(),
+			"configured": canListen,
+			"by":         listener.Name,
 		},
 	})
 }

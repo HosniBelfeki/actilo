@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/HosniBelfeki/actilo/internal/catalog"
+	"github.com/HosniBelfeki/actilo/internal/live"
 	"github.com/HosniBelfeki/actilo/internal/provider"
 	"github.com/HosniBelfeki/actilo/pkg/config"
 )
@@ -138,7 +139,9 @@ func (s *Server) SwitchModel(providerID, model string) (config.Config, error) {
 	s.engine.SetBrain(brain)
 	s.mu.Lock()
 	s.cfg.Provider, s.cfg.Model, s.cfg.BaseURL, s.cfg.APIKey = next.Provider, next.Model, next.BaseURL, next.APIKey
+	s.liveSet = live.FromConfig(s.cfg) // a key added in the pill counts too
 	s.mu.Unlock()
+	s.speech.UseModel(next)
 	if ChoicePath != "" {
 		saveModelChoice(ChoicePath, ModelChoice{Provider: string(next.Provider), Model: next.Model})
 	}

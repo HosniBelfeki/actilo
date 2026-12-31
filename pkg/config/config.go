@@ -267,7 +267,16 @@ func ProviderDefaults(p ProviderKind) (baseURL, model string) {
 // generic ACTILO_API_KEY and the provider's own variables are read, so a key
 // for one vendor is never sent to another vendor.
 func keyForProvider(p ProviderKind) string {
-	names := []string{"ACTILO_API_KEY"}
+	if v := strings.TrimSpace(os.Getenv("ACTILO_API_KEY")); v != "" {
+		return v
+	}
+	return OwnKey(p)
+}
+
+// OwnKey returns the key set in the provider's own variables. Unlike KeyFor it
+// ignores ACTILO_API_KEY, which can belong to any vendor.
+func OwnKey(p ProviderKind) string {
+	var names []string
 	switch p {
 	case ProviderVercel:
 		names = append(names, "AI_GATEWAY_API_KEY", "VERCEL_AI_GATEWAY_API_KEY")

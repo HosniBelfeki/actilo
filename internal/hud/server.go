@@ -252,6 +252,18 @@ func (s *Server) handleVoice(w http.ResponseWriter, r *http.Request) {
 		s.voiceAsText(w, r, wav)
 		return
 	}
+	s.mu.Lock()
+	planner := s.cfg.Provider
+	s.mu.Unlock()
+	// These models take no sound: say so instead of running an empty task.
+	switch planner {
+	case config.ProviderAnthropic:
+		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "Claude cannot hear. Add a key from OpenAI, Google Gemini, OpenRouter or Vercel in the model menu, then come back to Claude."})
+		return
+	case config.ProviderOllama:
+		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "Ollama cannot hear. Set ACTILO_STT_URL to a speech-to-text server, or pick another provider."})
+		return
+	}
 
 	s.mu.Lock()
 	if s.runBusy {

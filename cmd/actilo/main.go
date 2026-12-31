@@ -35,6 +35,7 @@ import (
 	"github.com/HosniBelfeki/actilo/internal/readiness"
 	"github.com/HosniBelfeki/actilo/internal/redact"
 	"github.com/HosniBelfeki/actilo/internal/routine"
+	"github.com/HosniBelfeki/actilo/internal/speech"
 	"github.com/HosniBelfeki/actilo/internal/trace"
 	"github.com/HosniBelfeki/actilo/internal/voice"
 	"github.com/HosniBelfeki/actilo/pkg/config"
@@ -610,8 +611,10 @@ func cmdPrivacy(args []string) error {
 		fmt.Println("    - your request text and short steering notes")
 		fmt.Println("    - a compressed screenshot for each step (JPEG, scaled down)")
 		fmt.Println("    - the active window title and accessibility labels (marked as untrusted)")
-		fmt.Println("    - your voice, only when you use voice input")
 		fmt.Println("    Password fields are redacted before anything is sent.")
+	}
+	if l, ok := speech.ListenerFor(cfg); ok {
+		fmt.Printf("  To %s, only while the microphone is on: each sentence you say, to turn it into text.\n", l.Name)
 	}
 	if set := live.FromConfig(cfg); set.Key != "" && set.Model != "" {
 		fmt.Printf("  To ai-gateway.vercel.sh (live conversation, model %s), only while you hold one:\n", set.Model)

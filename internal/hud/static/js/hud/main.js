@@ -1,6 +1,6 @@
 // Actilo HUD: the browser dashboard (actilo serve). Live screen, Lens,
 // approvals, readiness, routines and a timeline of every step.
-import { Engine, MODES, normalizeMode } from "../core/engine.js";
+import { ApiError, Engine, MODES, normalizeMode } from "../core/engine.js";
 import { Lens } from "../core/lens.js";
 import { Marks } from "../core/marks.js";
 import { Speaker } from "../core/speaker.js";
@@ -98,7 +98,8 @@ micBtn.addEventListener("click", async () => {
             engine.run(t);
             input.value = "";
         } },
-        onAudio: (wav) => void engine.api("/api/voice", { wav_b64: wav }),
+        onAudio: (wav) => void engine.api("/api/voice", { wav_b64: wav })
+            .catch((err) => lens.setState("error", (err instanceof ApiError && err.detail) || "I could not hear that. Try again.")),
         onEnd: () => { micBtn.classList.remove("is-on"); if (lens.state === "listening")
             lens.setState("idle"); },
     });
