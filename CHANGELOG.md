@@ -9,6 +9,7 @@ All notable changes to Actilo. The project follows [Semantic Versioning](https:/
 - `--model` and the model in the config file are kept for every provider. Before, some providers replaced them with their default.
 - A short break of the internet connection no longer ends a task. Actilo notices a dead connection in about 10 seconds, connects again and goes on. Before, it waited about 20 seconds and stopped with a TCP error.
 - When a model service refuses a request, Actilo says why in plain words and what to do: no credit left, a wrong key, or a model that is not offered. Before, it showed the raw answer.
+- On Windows, Shift with an arrow, Home or End selects text. Before, Shift had no effect.
 - A reply that the model service cuts off no longer runs its last, half-written command.
 - After you approve a step with the mouse, Actilo goes on. It could take that move for you taking control.
 
@@ -23,7 +24,12 @@ All notable changes to Actilo. The project follows [Semantic Versioning](https:/
 - When a step does nothing, Actilo is told so and tries another way. It also notices when it goes back and forth. It stops after five tries.
 - Actilo can propose a command line, or read and write a text file. You see all of it, and nothing happens before you allow it. Files that hold passwords or keys are refused. Turn it off with `ACTILO_COMMANDS=off`.
 
+- On Windows, an MCP client works side by side with you. It has a window of its own and goes on while you use another one, also when its window is covered or minimized. It presses buttons without your mouse, waits for a pause to type, and gives back your window and your mouse. `desktop_windows` lets it pick a window.
+- Web pages of an MCP client open in a browser of its own, without your accounts. `ACTILO_AGENT_BROWSER=false` uses yours.
+
 ### Changed
+- On Windows, moving the mouse no longer stops an MCP client. Esc twice does. `ACTILO_SHARE_DESKTOP=false` brings back the old way.
+- The waves of light stay with the window of the agent: they go behind another window with it, and hide when it is minimized. Before, they stayed on the screen by themselves.
 - Screenshots are 1280 pixels wide and scaled better, so small text stays readable. They cost more tokens than before.
 - Long tasks cost less: older steps no longer carry the list of every control that was on the screen.
 - A task can take 60 steps and 15 minutes, before 40 and 5. The clock stands still while Actilo waits for you.

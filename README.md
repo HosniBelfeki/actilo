@@ -311,7 +311,14 @@ Add `--mode dry-run` to let the agent plan without touching anything. For any ot
 }
 ```
 
-On Windows you always see who is in control. While an MCP client acts, waves of light run around the window it works in, the agent's own cursor glides to each target, and a badge names the client and the current step. Press Esc twice or move the mouse and it stops, and it has to ask you before it goes on. The agent's screenshots contain none of this.
+**Work side by side (Windows).** The agent has a window of its own, and you go on in any other one. Switch apps, cover its window or minimize it: it keeps working behind yours.
+
+- It presses buttons and links through the app, without your mouse and without your focus. To type, it waits until you pause, takes the focus for a moment, and gives back your window and your mouse.
+- While you are elsewhere, its screenshots show only its own window, and nothing of yours.
+- Web pages open in a browser of its own, with a separate profile that is not signed in to your accounts. `ACTILO_AGENT_BROWSER=false` uses your browser instead.
+- Only **Esc twice** stops it. Moving the mouse does not. `ACTILO_SHARE_DESKTOP=false` brings back the old way, where the agent has the whole screen and the mouse stops it.
+
+You always see who is in control: waves of light run around the agent's window and stay with it, also behind another window, the agent's own cursor glides to each target, and a badge names the client and the current step. After you stop it, it has to ask you before it goes on. The agent's screenshots contain none of this.
 
 [![Actilo MCP server on Glama](https://glama.ai/mcp/servers/HosniBelfeki/actilo/badges/score.svg)](https://glama.ai/mcp/servers/HosniBelfeki/actilo)
 
