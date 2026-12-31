@@ -250,9 +250,12 @@ type sharedDriver struct {
 	shared bool
 	own    int64
 	fail   error
+
+	batches int
 }
 
 func (d *sharedDriver) ShareDesktop(string) { d.shared = true }
+func (d *sharedDriver) Batch(fn func())     { d.batches++; fn() }
 func (d *sharedDriver) Windows(context.Context) ([]driver.Window, error) {
 	return []driver.Window{{ID: 1, Title: "Mail", Front: true}, {ID: 2, Title: "Shop", Own: d.own == 2}}, nil
 }
@@ -297,6 +300,10 @@ func TestAgentPicksAWindowAndIsToldWhereTheUserIs(t *testing.T) {
 	_, err := srv.callTool(context.Background(), "desktop_act", map[string]any{"commands": "press Tab\ntype hello"})
 	if err == nil || !strings.Contains(err.Error(), "press Tab") || !strings.Contains(err.Error(), "do not repeat") {
 		t.Fatalf("err = %v", err)
+	}
+
+	if drv.batches != 1 {
+		t.Fatalf("one call made %d batches", drv.batches)
 	}
 
 	cfg.ShareDesktop = false

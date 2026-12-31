@@ -16,6 +16,9 @@ type Sharing interface {
 	// the agent. Pressing Esc twice still does. browserDir is the folder for a
 	// browser profile of the agent's own, "" to use the person's browser.
 	ShareDesktop(browserDir string)
+	// Batch runs several steps as one: the agent takes the focus once and gives
+	// it back at the end, or as soon as the person needs it.
+	Batch(fn func())
 	// Windows lists the app windows, the one in front first.
 	Windows(ctx context.Context) ([]Window, error)
 	// UseWindow makes a window the agent's.

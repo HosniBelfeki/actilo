@@ -271,6 +271,22 @@ func TestLiveSharedDesktop(t *testing.T) {
 	}
 	work.wants("gift False")
 
+	// Steps sent together take the focus once.
+	untouched("before the batch")
+	user.clear()
+	d.Batch(func() {
+		for _, keys := range []string{"tab", "tab", "tab"} {
+			if err := d.PressKey(ctx, keys, 1); err != nil {
+				t.Error(err)
+			}
+		}
+	})
+	time.Sleep(300 * time.Millisecond)
+	if n := strings.Count(user.lines(), "deactivated"); n != 1 {
+		t.Errorf("three steps took the focus %d times", n)
+	}
+	untouched("batch")
+
 	// A window that always stays on top is never clicked by mistake.
 	_, _, _ = procSetWindowPos.Call(user.hwnd, ^uintptr(0), 0, 0, 0, 0, noMove)
 	user.clear()

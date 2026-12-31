@@ -41,6 +41,8 @@ const (
 	// userPause is how long the person must leave the keyboard and mouse alone
 	// before the agent takes the focus.
 	userPause = 700 * time.Millisecond
+	// batchHold is the longest time that a batch keeps the focus in one go.
+	batchHold = 10 * time.Second
 	// touchPause is how long the agent stays away from its window after the
 	// person clicked or typed in it, for example to sign in. That takes longer
 	// than a pause between two words.
@@ -61,6 +63,8 @@ type sharing struct {
 	last []Element // the controls listed last, to press one by its position
 	loan *loan     // the focus that has to go back
 
+	batch bool // steps that belong together are running
+
 	watching sync.Once
 	touched  atomic.Int64 // when the person last used the agent's window, in Unix ms
 
@@ -72,6 +76,7 @@ type sharing struct {
 type loan struct {
 	front  uintptr
 	cursor Point
+	since  time.Time
 	timer  *time.Timer // gives it back when nothing else does
 }
 
@@ -442,6 +447,9 @@ func (w *WindowsDriver) withFocus(ctx context.Context, fn func() error) error {
 	if gone {
 		return ErrWindowGone
 	}
+	if w.batchMustYield() {
+		w.giveBack(own)
+	}
 	if !w.onLoan() {
 		if err := w.waitForTurn(ctx); err != nil {
 			return err
@@ -457,8 +465,39 @@ func (w *WindowsDriver) withFocus(ctx context.Context, fn func() error) error {
 		return err
 	}
 	err := fn()
-	w.settleLoan(own)
+	w.share.mu.Lock()
+	more := w.share.batch
+	w.share.mu.Unlock()
+	if !more {
+		w.settleLoan(own)
+	}
 	return err
+}
+
+// Batch runs steps that belong together with one change of the focus.
+func (w *WindowsDriver) Batch(fn func()) {
+	set := func(on bool) {
+		w.share.mu.Lock()
+		w.share.batch = on
+		w.share.mu.Unlock()
+	}
+	set(true)
+	defer func() {
+		set(false)
+		if own, _ := w.ownWindow(); own != 0 {
+			w.settleLoan(own)
+		}
+	}()
+	fn()
+}
+
+// batchMustYield reports whether the person used the keyboard or the mouse
+// since the last step of a batch, or has waited long enough.
+func (w *WindowsDriver) batchMustYield() bool {
+	w.share.mu.Lock()
+	l, on := w.share.loan, w.share.batch
+	w.share.mu.Unlock()
+	return on && l != nil && (userQuietFor() < 2*time.Second || time.Since(l.since) > batchHold)
 }
 
 func (w *WindowsDriver) onLoan() bool {
@@ -494,7 +533,7 @@ func (w *WindowsDriver) borrow(ctx context.Context, own uintptr) error {
 		return errors.New("Windows did not let your window come to the front. Send the step again")
 	}
 	w.share.mu.Lock()
-	w.share.loan = &loan{front: front, cursor: cur}
+	w.share.loan = &loan{front: front, cursor: cur, since: time.Now()}
 	w.share.mu.Unlock()
 	return sleepCtx(ctx, 60*time.Millisecond) // the app puts the focus back in its field
 }

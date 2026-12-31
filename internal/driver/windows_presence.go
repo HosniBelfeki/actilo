@@ -99,7 +99,9 @@ func (w *WindowsDriver) GlideTo(ctx context.Context, px, py int) error {
 		return nil // no position to compare with; the click itself still works
 	}
 	end, limit, on := p.glideTo(start, px, py)
-	if !on {
+	if !on || w.share.on.Load() {
+		// On a shared desktop the mouse does not stop the agent, so there is
+		// nothing to watch for. The cursor catches up while the step runs.
 		return nil
 	}
 	for time.Now().Before(end) {

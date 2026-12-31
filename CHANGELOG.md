@@ -21,10 +21,11 @@ All notable changes to Actilo. The project follows [Semantic Versioning](https:/
 - The **More** menu says when a new version is out. Actilo asks GitHub once a day and installs nothing by itself. Turn it off with `ACTILO_UPDATE_CHECK=off`.
 - Actilo zooms into small text and icons. MCP clients can do the same with `zoom` in `desktop_snapshot`, and get that part without loss, to check a design.
 - Actilo asks you when only you can decide, with answers to click. You can also type or say the answer.
+- `drag` can go through many points in one stroke, to draw a curve or sign a form. On macOS and Linux it is drawn in separate straight parts.
 - When a step does nothing, Actilo is told so and tries another way. It also notices when it goes back and forth. It stops after five tries.
 - Actilo can propose a command line, or read and write a text file. You see all of it, and nothing happens before you allow it. Files that hold passwords or keys are refused. Turn it off with `ACTILO_COMMANDS=off`.
 
-- On Windows, an MCP client works side by side with you. It has a window of its own and goes on while you use another one, also when its window is covered or minimized. It presses buttons without your mouse, waits for a pause to type, and gives back your window and your mouse. Click or type in its window, for example to sign in, and it goes on 5 seconds after you stop. `desktop_windows` lets it pick a window.
+- On Windows, an MCP client works side by side with you. It has a window of its own and goes on while you use another one, also when its window is covered or minimized. It presses buttons without your mouse, waits for a pause to type, and gives back your window and your mouse. Click or type in its window, for example to sign in, and it goes on 5 seconds after you stop. Steps sent together take the focus once, so ten of them take seconds. `desktop_windows` lets it pick a window.
 - Web pages of an MCP client open in a browser of its own, without your accounts. `ACTILO_AGENT_BROWSER=false` uses yours.
 
 ### Changed

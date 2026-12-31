@@ -241,89 +241,13 @@ func (s *Server) callTool(ctx context.Context, name string, args map[string]any)
 		return s.windows(ctx, args)
 
 	case "desktop_act":
-		commandsStr, _ := args["commands"].(string)
-		if strings.TrimSpace(commandsStr) == "" {
-			return nil, fmt.Errorf("commands string is required")
+		if sh, ok := s.sharing(); ok {
+			var res map[string]any
+			var err error
+			sh.Batch(func() { res, err = s.act(ctx, args) })
+			return res, err
 		}
-		cmds, err := dsl.ParseBatch(commandsStr)
-		if err != nil {
-			return nil, err
-		}
-		// Refuse a batch with a command this tool cannot run before any of it
-		// runs, instead of skipping the command and reporting it as done.
-		for _, cmd := range cmds {
-			if !mutatesDesktop(cmd.Kind) && cmd.Kind != dsl.CmdWait || cmd.Kind == dsl.CmdHold {
-				return nil, fmt.Errorf("desktop_act cannot run %q; nothing was run", cmd.Raw)
-			}
-			if cmd.Kind == dsl.CmdWait && cmd.Duration > maxWaitMs {
-				return nil, fmt.Errorf("wait takes at most %d ms, got %q; nothing was run", maxWaitMs, cmd.Raw)
-			}
-		}
-		dctx, _ := s.drv.Context(ctx)
-		elems, elemsErr := s.drv.Elements(ctx, s.cfg.RedactPasswords)
-		// The agent chose its ids from the list it was given. The window may have
-		// changed since, so find the same controls again before anything runs.
-		for i := range cmds {
-			if cmds[i].Kind == dsl.CmdClickElement {
-				if cmds[i].ElementID, err = s.sameControl(cmds[i].ElementID, elems); err != nil {
-					return nil, err
-				}
-			}
-		}
-		mode := modes.Drive
-		var decider decide.Decider = decide.NewLocal()
-		if s.engine != nil {
-			mode = s.engine.Mode()
-			decider = s.engine.Decider()
-		}
-		executed := make([]string, 0, len(cmds))
-		var previewed []string
-		for _, cmd := range cmds {
-			if cause := userStop(ctx, nil); cause != nil {
-				return nil, errors.New(stoppedMessage(cause, executed))
-			}
-			dec := gate.CheckRead(ctx, s.policy, decider, cmd, elems, elemsErr)
-			if dec.Blocked {
-				s.noteBlocked(dec.Reason)
-				return nil, fmt.Errorf("safety gate blocked %q (%s): %s", cmd.Raw, dec.RuleID, dec.Reason)
-			}
-			if mutatesDesktop(cmd.Kind) && !mode.Acts() {
-				if mode == modes.Guide {
-					return nil, fmt.Errorf("guide mode never acts; %q was refused", cmd.Raw)
-				}
-				note := "would run"
-				if dec.NeedsConfirm {
-					note = "would ask first: " + dec.Reason
-				}
-				s.showStep(cmd, elems, dctx, true)
-				s.previewGlide(ctx, cmd, elems, dctx)
-				previewed = append(previewed, fmt.Sprintf("%s  (%s)", cmd.Raw, note))
-				continue
-			}
-			if dec.NeedsConfirm {
-				s.noteBlocked(dec.Reason)
-				return nil, fmt.Errorf("safety gate triggered on %q (%s): %s", cmd.Raw, dec.RuleID, dec.Reason)
-			}
-			s.showStep(cmd, elems, dctx, false)
-			if err := s.runStep(ctx, cmd, elems, dctx); err != nil {
-				if cause := userStop(ctx, err); cause != nil {
-					s.stop(cause, time.Now())
-					return nil, errors.New(stoppedMessage(cause, executed))
-				}
-				if len(executed) > 0 {
-					return nil, fmt.Errorf("%q failed: %w\nThese ran before it, do not repeat them:\n%s", cmd.Raw, err, strings.Join(executed, "\n"))
-				}
-				return nil, err
-			}
-			executed = append(executed, cmd.Raw)
-		}
-		text := "Executed:\n" + strings.Join(executed, "\n")
-		if len(previewed) > 0 {
-			text += "\nDry run, not executed:\n" + strings.Join(previewed, "\n")
-		}
-		return map[string]any{
-			"content": []map[string]any{{"type": "text", "text": text}},
-		}, nil
+		return s.act(ctx, args)
 
 	case "desktop_annotate":
 		line, _ := args["command"].(string)
@@ -389,6 +313,93 @@ func (s *Server) callTool(ctx context.Context, name string, args map[string]any)
 	default:
 		return nil, fmt.Errorf("unknown tool %q", name)
 	}
+}
+
+// act runs the commands of one call in order.
+func (s *Server) act(ctx context.Context, args map[string]any) (map[string]any, error) {
+	commandsStr, _ := args["commands"].(string)
+	if strings.TrimSpace(commandsStr) == "" {
+		return nil, fmt.Errorf("commands string is required")
+	}
+	cmds, err := dsl.ParseBatch(commandsStr)
+	if err != nil {
+		return nil, err
+	}
+	// Refuse a batch with a command this tool cannot run before any of it
+	// runs, instead of skipping the command and reporting it as done.
+	for _, cmd := range cmds {
+		if !mutatesDesktop(cmd.Kind) && cmd.Kind != dsl.CmdWait || cmd.Kind == dsl.CmdHold {
+			return nil, fmt.Errorf("desktop_act cannot run %q; nothing was run", cmd.Raw)
+		}
+		if cmd.Kind == dsl.CmdWait && cmd.Duration > maxWaitMs {
+			return nil, fmt.Errorf("wait takes at most %d ms, got %q; nothing was run", maxWaitMs, cmd.Raw)
+		}
+	}
+	dctx, _ := s.drv.Context(ctx)
+	elems, elemsErr := s.drv.Elements(ctx, s.cfg.RedactPasswords)
+	// The agent chose its ids from the list it was given. The window may have
+	// changed since, so find the same controls again before anything runs.
+	for i := range cmds {
+		if cmds[i].Kind == dsl.CmdClickElement {
+			if cmds[i].ElementID, err = s.sameControl(cmds[i].ElementID, elems); err != nil {
+				return nil, err
+			}
+		}
+	}
+	mode := modes.Drive
+	var decider decide.Decider = decide.NewLocal()
+	if s.engine != nil {
+		mode = s.engine.Mode()
+		decider = s.engine.Decider()
+	}
+	executed := make([]string, 0, len(cmds))
+	var previewed []string
+	for _, cmd := range cmds {
+		if cause := userStop(ctx, nil); cause != nil {
+			return nil, errors.New(stoppedMessage(cause, executed))
+		}
+		dec := gate.CheckRead(ctx, s.policy, decider, cmd, elems, elemsErr)
+		if dec.Blocked {
+			s.noteBlocked(dec.Reason)
+			return nil, fmt.Errorf("safety gate blocked %q (%s): %s", cmd.Raw, dec.RuleID, dec.Reason)
+		}
+		if mutatesDesktop(cmd.Kind) && !mode.Acts() {
+			if mode == modes.Guide {
+				return nil, fmt.Errorf("guide mode never acts; %q was refused", cmd.Raw)
+			}
+			note := "would run"
+			if dec.NeedsConfirm {
+				note = "would ask first: " + dec.Reason
+			}
+			s.showStep(cmd, elems, dctx, true)
+			s.previewGlide(ctx, cmd, elems, dctx)
+			previewed = append(previewed, fmt.Sprintf("%s  (%s)", cmd.Raw, note))
+			continue
+		}
+		if dec.NeedsConfirm {
+			s.noteBlocked(dec.Reason)
+			return nil, fmt.Errorf("safety gate triggered on %q (%s): %s", cmd.Raw, dec.RuleID, dec.Reason)
+		}
+		s.showStep(cmd, elems, dctx, false)
+		if err := s.runStep(ctx, cmd, elems, dctx); err != nil {
+			if cause := userStop(ctx, err); cause != nil {
+				s.stop(cause, time.Now())
+				return nil, errors.New(stoppedMessage(cause, executed))
+			}
+			if len(executed) > 0 {
+				return nil, fmt.Errorf("%q failed: %w\nThese ran before it, do not repeat them:\n%s", cmd.Raw, err, strings.Join(executed, "\n"))
+			}
+			return nil, err
+		}
+		executed = append(executed, cmd.Raw)
+	}
+	text := "Executed:\n" + strings.Join(executed, "\n")
+	if len(previewed) > 0 {
+		text += "\nDry run, not executed:\n" + strings.Join(previewed, "\n")
+	}
+	return map[string]any{
+		"content": []map[string]any{{"type": "text", "text": text}},
+	}, nil
 }
 
 // sharing returns the driver when the desktop is shared with the user.
@@ -460,7 +471,12 @@ func (s *Server) execDirect(ctx context.Context, cmd dsl.Command, elems []driver
 	case dsl.CmdDrag:
 		x1, y1 := screen.MapNormalized(cmd.X, cmd.Y, w, h)
 		x2, y2 := screen.MapNormalized(cmd.X2, cmd.Y2, w, h)
-		return s.drv.Drag(ctx, x1, y1, x2, y2, cmd.Button)
+		path := []driver.Point{{X: x1, Y: y1}, {X: x2, Y: y2}}
+		for _, p := range cmd.More {
+			x, y := screen.MapNormalized(p[0], p[1], w, h)
+			path = append(path, driver.Point{X: x, Y: y})
+		}
+		return driver.DragPath(ctx, s.drv, path, cmd.Button)
 	case dsl.CmdScroll:
 		px, py := screen.MapNormalized(cmd.X, cmd.Y, w, h)
 		return s.drv.Scroll(ctx, px, py, cmd.Direction, cmd.Count)

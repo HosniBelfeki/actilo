@@ -73,7 +73,7 @@ func toolSchemas() []map[string]any {
 				"Each command passes Actilo's safety check first. One that is blocked, or that would need the user's approval (for example send, pay or delete), is refused, because this tool cannot ask. " +
 				"The user can keep working in other windows meanwhile: you control only your own (see desktop_windows). Open an app or a url first to get one. " +
 				"A url opens in a browser of your own, where the user is not signed in. For a page that needs their account, ask them, or pick their browser window with desktop_windows. " +
-				"Buttons and links are pressed without the mouse when the user is elsewhere. Typing, keys and scrolling wait for a short pause of the user, so send them together in one call. " +
+				"Buttons and links are pressed without the mouse when the user is elsewhere. Typing, keys and scrolling wait for a short pause of the user, so send every step you are sure of in one call: ten steps together take about as long as two alone. " +
 				"The batch stops at the first refusal or error, and commands before it have already run. " +
 				"In dry-run mode nothing is sent and the reply lists what would run; in guide mode input is refused. " +
 				"Returns the commands that ran. Take a new snapshot to confirm the effect.",
@@ -83,7 +83,7 @@ func toolSchemas() []map[string]any {
 					"commands": map[string]any{
 						"type": "string",
 						"description": "One command per line, run in order. X,Y is a position on the 0 to 1000 grid. Commands: " +
-							"click X,Y; doubleclick X,Y; rightclick X,Y; click_element ID; move X,Y; drag X1,Y1 X2,Y2; " +
+							"click X,Y; doubleclick X,Y; rightclick X,Y; click_element ID; move X,Y; drag X1,Y1 X2,Y2 (more points draw one stroke through all of them, to draw a curve or sign); " +
 							"scroll up|down|left|right COUNT X,Y (count and position optional); type TEXT; press KEYS COUNT (count optional, for example press ctrl+s); " +
 							"open APP; url ADDRESS; wait MILLISECONDS (60000 at most).",
 						"examples": []string{"click_element 4\ntype Hello\npress Return", "open calculator\nwait 800"},
