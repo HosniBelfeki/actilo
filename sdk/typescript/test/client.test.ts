@@ -106,3 +106,10 @@ test("events are dispatched by type and the WS URL carries token and frames=0", 
   assert.deepEqual(got, ["snap:idle", "action:click 1,2", "any:action"]);
   dive.close();
 });
+
+test("slashes at the end of the address are removed", () => {
+  assert.equal(new Actilo({ baseUrl: "http://127.0.0.1:8080///" }).baseUrl, "http://127.0.0.1:8080");
+  const began = performance.now();
+  new Actilo({ baseUrl: `http://x${"/".repeat(50_000)}y` });
+  assert.ok(performance.now() - began < 200);
+});

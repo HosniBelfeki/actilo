@@ -13,4 +13,4 @@ Standard library only. Example::
 from .client import Actilo, ActiloError, MODES, SPEEDS, PROTOCOL_VERSION
 
 __all__ = ["Actilo", "ActiloError", "MODES", "SPEEDS", "PROTOCOL_VERSION"]
-__version__ = "0.1.0"
+__version__ = "0.2.0"

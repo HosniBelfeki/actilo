@@ -1,6 +1,6 @@
 {
   "name": "@actilo/sdk",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "TypeScript client for the Actilo voice and screen agent (REST + WebSocket).",
   "license": "MIT",
   "type": "module",

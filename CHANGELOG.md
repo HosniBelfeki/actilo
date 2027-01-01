@@ -26,6 +26,7 @@ All notable changes to Actilo. The project follows [Semantic Versioning](https:/
 - Actilo can propose a command line, or read and write a text file. You see all of it, and nothing happens before you allow it. Files that hold passwords or keys are refused. Turn it off with `ACTILO_COMMANDS=off`.
 - On Windows, an MCP client works side by side with you. It has a window of its own and goes on while you use another one, also when its window is covered or minimized. It presses buttons without your mouse, waits for a pause to type, and gives back your window and your mouse. Click or type in its window, for example to sign in, and it goes on 5 seconds after you stop. Steps sent together take the focus once, so ten of them take seconds. When an app freezes, the agent is told so instead of waiting for it. `desktop_windows` lets it pick a window.
 - Web pages of an MCP client open in a browser of its own, without your accounts. `ACTILO_AGENT_BROWSER=false` uses yours.
+- The SDKs for TypeScript and Python can answer the questions of the agent, with `onQuestion` and `on_question`. This is version 0.2.0 of both.
 
 ### Changed
 - Screenshots for MCP clients show the screen as it is, without the thin lines of the grid. `grid` in `desktop_snapshot` draws them.

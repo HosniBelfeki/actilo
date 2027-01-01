@@ -55,7 +55,9 @@ export class Actilo {
   readonly #listeners = new Map<string, Set<Listener<any>>>();
 
   constructor(options: ActiloOptions = {}) {
-    this.baseUrl = (options.baseUrl ?? "http://127.0.0.1:8080").replace(/\/+$/, "");
+    let base = options.baseUrl ?? "http://127.0.0.1:8080";
+    while (base.endsWith("/")) base = base.slice(0, -1);
+    this.baseUrl = base;
     this.#token = options.token ?? "";
     this.#frames = options.frames ?? false;
     const f = options.fetch ?? globalThis.fetch;
