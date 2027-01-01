@@ -241,7 +241,7 @@ if ($("film")) {
 function startDemos(takes) {
   const tabs = [...document.querySelectorAll('.tabs [role="tab"]')];
   const list = tabs.map((tab) => {
-    const take = $(tab.getAttribute("aria-controls"));
+    const take = document.getElementById(tab.getAttribute("aria-controls"));
     return { tab, take, video: take.querySelector("video"), hold: take.querySelector(".hold"), marks: [...take.querySelectorAll("[data-at]")] };
   });
   let active = list[0], wanted = !calm.matches, visible = false;
