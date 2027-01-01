@@ -68,10 +68,38 @@ function checkSpeed(s: string): void {
   speedGroup.querySelectorAll("button").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.speed === s)));
 }
 
-document.querySelectorAll<HTMLButtonElement>("[data-goal]").forEach((b) =>
-  b.addEventListener("click", () => engine.run(b.dataset.goal ?? "")));
-document.querySelectorAll<HTMLButtonElement>("[data-steer]").forEach((b) =>
-  b.addEventListener("click", () => engine.steer(b.dataset.steer ?? "")));
+// Requests to try. The simulated desktop has a chart and an email to play with.
+const EXAMPLES = {
+  sandbox: [
+    ["Point, no click", "Where is the Bar Chart and Dark Mode control?"],
+    ["Bar chart, legend below", "Switch to bar chart and put the legend below"],
+    ["Send email (asks first)", "Send an email update to the team"],
+  ],
+  desktop: [
+    ["Use the calculator", "Open the calculator and work out 18% of 2,450"],
+    ["Write a note", "Open a text editor and write a short shopping list"],
+    ["Explain my screen", "Tell me what is on my screen, without clicking anything"],
+  ],
+} as const;
+let examplesFor = "";
+
+function showExamples(driver: string): void {
+  const kind = driver.startsWith("mock") ? "sandbox" : "desktop";
+  if (kind === examplesFor) return;
+  examplesFor = kind;
+  $("examples").replaceChildren(h("span", { class: "examples-label", text: "Try" }), ...EXAMPLES[kind].map(([label, goal]) => {
+    const b = h("button", { class: "chip", type: "button", title: goal, text: label });
+    b.addEventListener("click", () => engine.run(goal));
+    return b;
+  }));
+}
+
+/** True when the picture of the screen would show this page, and in it itself. */
+function showsItself(activeWindow: string): boolean {
+  const s = window.screen as Screen & { availLeft?: number; availTop?: number };
+  const mainDisplay = Math.abs(s.availLeft ?? 0) < 200 && Math.abs(s.availTop ?? 0) < 200; // Actilo sees only that one
+  return mainDisplay && document.visibilityState === "visible" && activeWindow.startsWith(document.title);
+}
 
 form.addEventListener("submit", (e) => {
   e.preventDefault();
@@ -93,6 +121,7 @@ window.addEventListener("keydown", (e) => {
 });
 
 stage.addEventListener("click", (e) => {
+  if (stage.classList.contains("is-self")) return;
   const r = stage.getBoundingClientRect();
   engine.send({ type: "click", x: Math.round(((e.clientX - r.left) / r.width) * 1000), y: Math.round(((e.clientY - r.top) / r.height) * 1000) });
 });
@@ -124,10 +153,16 @@ engine.on("connection", (up: boolean) => {
 });
 
 engine.on("snapshot", (s: Snapshot) => {
-  if (s.image) {
+  const self = showsItself(s.context?.active_window ?? "");
+  stage.classList.toggle("is-self", self);
+  if (self) {
+    empty.textContent = "Your screen shows here when you go to another window.";
+    empty.hidden = false;
+  } else if (s.image) {
     screen.src = `data:image/jpeg;base64,${s.image}`;
     empty.hidden = true;
   }
+  if (s.context) showExamples(s.context.driver_name || "");
   providerBadge.textContent = s.provider || "mock";
   driverBadge.textContent = s.context?.driver_name || "auto";
   setState(s.state);

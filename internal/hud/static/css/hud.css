@@ -181,6 +181,8 @@ body.offline .stage { opacity: 0.7; }
 .stage img:not([src]) { display: none; }
 .stage-empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--gd-text-3); }
 .stage-empty[hidden] { display: none; }
+.stage.is-self { cursor: default; }
+.stage.is-self > :not(.stage-empty) { visibility: hidden; }
 
 .confirm {
   position: absolute;

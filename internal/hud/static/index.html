@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
-  <title>Actilo</title>
+  <title>Actilo dashboard</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="css/tokens.css">
   <link rel="stylesheet" href="css/lens.css">
@@ -38,14 +38,7 @@
   <section class="toolbar">
     <div class="segmented" id="modes" role="radiogroup" aria-label="Mode"></div>
     <div class="segmented" id="speeds" role="radiogroup" aria-label="Pointer speed"></div>
-    <div class="examples" aria-label="Examples">
-      <span class="examples-label">Try</span>
-      <button class="chip" data-goal="Where is the Bar Chart and Dark Mode control?">Point, no click</button>
-      <button class="chip" data-goal="Switch to bar chart and put the legend below">Bar chart, legend below</button>
-      <button class="chip" data-steer="Actually put the legend on the right">Steer: legend right</button>
-      <button class="chip" data-goal="scroll down">Instant: scroll down</button>
-      <button class="chip chip-warn" data-goal="Send an email update to the team">Send email (asks first)</button>
-    </div>
+    <div class="examples" id="examples" aria-label="Examples"></div>
   </section>
 
   <main class="layout">
