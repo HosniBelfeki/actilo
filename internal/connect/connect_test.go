@@ -26,7 +26,7 @@ func TestAddAndRemoveKeepOtherSettings(t *testing.T) {
 	const before = `{
   "zoom": 1.50,
   "mcpServers": {
-    "zeta": {
+    "zulu": {
       "command": "z",
       "env": {
         "TOKEN": "a<b"
@@ -49,7 +49,7 @@ func TestAddAndRemoveKeepOtherSettings(t *testing.T) {
 		}
 	}
 	got := read(t, path)
-	if strings.Count(got, `"actilo"`) != 1 || strings.Index(got, "zoom") > strings.Index(got, "mcpServers") || strings.Index(got, "zeta") > strings.Index(got, "alpha") {
+	if strings.Count(got, `"actilo"`) != 1 || strings.Index(got, "zoom") > strings.Index(got, "mcpServers") || strings.Index(got, "zulu") > strings.Index(got, "alpha") {
 		t.Fatalf("got %s", got)
 	}
 	var parsed struct {
