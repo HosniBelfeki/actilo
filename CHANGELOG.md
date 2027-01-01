@@ -2,7 +2,7 @@
 
 All notable changes to Actilo. The project follows [Semantic Versioning](https://semver.org/): until 1.0.0, minor versions may change the protocol and the settings.
 
-## 0.5.0 (unreleased)
+## 0.5.0 (1 January 2027)
 
 ### Security
 - On Windows, Actilo reads the names of controls in every language. Before, letters such as é, and all of Arabic or Cyrillic, arrived as question marks. A risky button with such a name, for example "حذف" (delete), could then be clicked without your approval.
