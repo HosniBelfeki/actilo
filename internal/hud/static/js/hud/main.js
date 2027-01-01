@@ -1,6 +1,6 @@
 // Actilo HUD: the browser dashboard (actilo serve). Live screen, Lens,
 // approvals, readiness, routines and a timeline of every step.
-import { Engine, MODES, normalizeMode } from "../core/engine.js";
+import { ApiError, Engine, MODES, normalizeMode } from "../core/engine.js";
 import { Lens } from "../core/lens.js";
 import { Marks } from "../core/marks.js";
 import { Speaker } from "../core/speaker.js";
@@ -32,6 +32,7 @@ const speedGroup = $("speeds");
 const confirmCard = $("confirm");
 const confirmReason = $("confirm-reason");
 const confirmCmd = $("confirm-cmd");
+const questionCard = $("question");
 const ctxBox = $("context");
 const readyList = $("readiness");
 const routineList = $("routines");
@@ -58,8 +59,37 @@ function checkMode(m) {
 function checkSpeed(s) {
     speedGroup.querySelectorAll("button").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.speed === s)));
 }
-document.querySelectorAll("[data-goal]").forEach((b) => b.addEventListener("click", () => engine.run(b.dataset.goal ?? "")));
-document.querySelectorAll("[data-steer]").forEach((b) => b.addEventListener("click", () => engine.steer(b.dataset.steer ?? "")));
+// Requests to try. The simulated desktop has a chart and an email to play with.
+const EXAMPLES = {
+    sandbox: [
+        ["Point, no click", "Where is the Bar Chart and Dark Mode control?"],
+        ["Bar chart, legend below", "Switch to bar chart and put the legend below"],
+        ["Send email (asks first)", "Send an email update to the team"],
+    ],
+    desktop: [
+        ["Use the calculator", "Open the calculator and work out 18% of 2,450"],
+        ["Write a note", "Open a text editor and write a short shopping list"],
+        ["Explain my screen", "Tell me what is on my screen, without clicking anything"],
+    ],
+};
+let examplesFor = "";
+function showExamples(driver) {
+    const kind = driver.startsWith("mock") ? "sandbox" : "desktop";
+    if (kind === examplesFor)
+        return;
+    examplesFor = kind;
+    $("examples").replaceChildren(h("span", { class: "examples-label", text: "Try" }), ...EXAMPLES[kind].map(([label, goal]) => {
+        const b = h("button", { class: "chip", type: "button", title: goal, text: label });
+        b.addEventListener("click", () => engine.run(goal));
+        return b;
+    }));
+}
+/** True when the picture of the screen would show this page, and in it itself. */
+function showsItself(activeWindow) {
+    const s = window.screen;
+    const mainDisplay = Math.abs(s.availLeft ?? 0) < 200 && Math.abs(s.availTop ?? 0) < 200; // Actilo sees only that one
+    return mainDisplay && document.visibilityState === "visible" && activeWindow.startsWith(document.title);
+}
 form.addEventListener("submit", (e) => {
     e.preventDefault();
     const g = input.value.trim();
@@ -82,6 +112,8 @@ window.addEventListener("keydown", (e) => {
     lastEsc = now;
 });
 stage.addEventListener("click", (e) => {
+    if (stage.classList.contains("is-self"))
+        return;
     const r = stage.getBoundingClientRect();
     engine.send({ type: "click", x: Math.round(((e.clientX - r.left) / r.width) * 1000), y: Math.round(((e.clientY - r.top) / r.height) * 1000) });
 });
@@ -98,7 +130,8 @@ micBtn.addEventListener("click", async () => {
             engine.run(t);
             input.value = "";
         } },
-        onAudio: (wav) => void engine.api("/api/voice", { wav_b64: wav }),
+        onAudio: (wav) => void engine.api("/api/voice", { wav_b64: wav })
+            .catch((err) => lens.setState("error", (err instanceof ApiError && err.detail) || "I could not hear that. Try again.")),
         onEnd: () => { micBtn.classList.remove("is-on"); if (lens.state === "listening")
             lens.setState("idle"); },
     });
@@ -116,10 +149,18 @@ engine.on("connection", (up) => {
         empty.textContent = "Reconnecting to the Actilo engine…";
 });
 engine.on("snapshot", (s) => {
-    if (s.image) {
+    const self = showsItself(s.context?.active_window ?? "");
+    stage.classList.toggle("is-self", self);
+    if (self) {
+        empty.textContent = "Your screen shows here when you go to another window.";
+        empty.hidden = false;
+    }
+    else if (s.image) {
         screen.src = `data:image/jpeg;base64,${s.image}`;
         empty.hidden = true;
     }
+    if (s.context)
+        showExamples(s.context.driver_name || "");
     providerBadge.textContent = s.provider || "mock";
     driverBadge.textContent = s.context?.driver_name || "auto";
     setState(s.state);
@@ -145,7 +186,7 @@ engine.on("*", (ev) => {
             if (ev.meta?.has_target && typeof ev.x === "number" && typeof ev.y === "number")
                 lens.moveTo(ev.x / 1000, ev.y / 1000);
             lens.setState(st, ev.message ?? "");
-            if (st === "approval")
+            if (st === "approval" && !ev.message?.startsWith("Question"))
                 lens.countdown(30000);
             return;
         }
@@ -155,8 +196,15 @@ engine.on("*", (ev) => {
             confirmReason.textContent = ev.message || "This step needs your approval.";
             confirmCmd.textContent = ev.command ?? "";
             confirmCard.hidden = false;
-            $("allow").focus();
+            // Enter must not approve a command that nobody read.
+            $(/^(run|read|write)\b/.test(ev.command ?? "") ? "deny" : "allow").focus();
             break;
+        case "question":
+            showQuestion(ev);
+            break;
+        case "question_closed":
+            questionCard.hidden = true;
+            return;
         case "action":
             if (/^(click|doubleclick|rightclick|click_element)\b/.test(ev.command ?? ""))
                 lens.press();
@@ -178,14 +226,27 @@ function setState(st) {
     stopBtn.disabled = !running;
     input.placeholder = running ? "Type to steer the running task" : "Ask Actilo to do something";
     if (!running)
-        confirmCard.hidden = true;
+        confirmCard.hidden = questionCard.hidden = true;
+}
+/** A question from the agent: pick an answer, or type one in the field below. */
+function showQuestion(ev) {
+    void speaker.say(ev.message ?? "");
+    const options = (Array.isArray(ev.meta?.options) ? ev.meta.options : []).map((o) => {
+        const b = h("button", { class: "btn", text: String(o) });
+        b.addEventListener("click", () => engine.steer(String(o)));
+        return b;
+    });
+    questionCard.replaceChildren(h("div", { class: "confirm-title", text: ev.message ?? "" }), h("div", { class: "confirm-reason", text: options.length ? "Pick one, or type another answer below." : "Type your answer below." }), h("div", { class: "confirm-actions" }, ...options));
+    questionCard.hidden = false;
+    input.placeholder = "Type your answer";
+    input.focus();
 }
 function row(k, v) {
     return h("div", { class: "kv" }, h("span", { text: k }), h("b", { text: v }));
 }
 const LABELS = {
     state: "State", caption: "Says", action: "Did", preview: "Would do", instant: "Instant",
-    confirm_request: "Asked", safety_blocked: "Blocked", error: "Error", done: "Done",
+    confirm_request: "Asked", question: "Asks", safety_blocked: "Blocked", error: "Error", done: "Done",
 };
 function addTimeline(ev) {
     const tag = h("span", { class: `tag tag-${ev.type}`, text: LABELS[ev.type] ?? ev.type });

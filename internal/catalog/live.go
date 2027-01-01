@@ -3,6 +3,7 @@ package catalog
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -70,7 +71,7 @@ func LiveModels(ctx context.Context, providerID, baseURL string) ([]Model, error
 		models, err = openAIModels(ctx, client, cfg)
 	}
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("model list: %w", err)
 	}
 	sort.SliceStable(models, func(i, j int) bool { return models[i].ID < models[j].ID })
 	liveMu.Lock()
@@ -78,6 +79,53 @@ func LiveModels(ctx context.Context, providerID, baseURL string) ([]Model, error
 	liveMu.Unlock()
 	return models, nil
 }
+
+// ErrKeyRefused means the provider answered and does not accept the key.
+var ErrKeyRefused = errors.New("the provider does not accept this key")
+
+// CheckKey asks the provider whether key works. The request is free and the
+// key goes only to that provider.
+func CheckKey(ctx context.Context, providerID, baseURL, key string) error {
+	base := strings.TrimRight(baseURL, "/")
+	headers := map[string]string{"Authorization": "Bearer " + key}
+	var address string
+	switch config.ProviderKind(providerID) {
+	case config.ProviderAnthropic:
+		address, headers = base+"/v1/models?limit=1", map[string]string{"x-api-key": key, "anthropic-version": "2023-06-01"}
+	case config.ProviderGemini, config.ProviderGeminiLive:
+		address, headers = base+"/v1beta/models?pageSize=1", map[string]string{"x-goog-api-key": key}
+	case config.ProviderOpenRouter:
+		address = base + "/key" // the model list is public, so it says nothing about the key
+	case config.ProviderVercel:
+		address = base + "/credits" // same here
+	default:
+		address = base + "/models"
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	client := egress.FromEnv(baseURL).Client(&http.Client{Timeout: 12 * time.Second})
+	var ignored json.RawMessage
+	err := getJSON(ctx, client, address, headers, &ignored)
+	var status httpStatus
+	if errors.As(err, &status) {
+		// Gemini answers 400 to a wrong key.
+		if status == http.StatusUnauthorized || status == http.StatusForbidden || status == http.StatusBadRequest {
+			return ErrKeyRefused
+		}
+	}
+	return err
+}
+
+// Forget drops the cached model list of a provider, after its key changed.
+func Forget(providerID string) {
+	liveMu.Lock()
+	delete(liveCache, providerID)
+	liveMu.Unlock()
+}
+
+type httpStatus int
+
+func (s httpStatus) Error() string { return fmt.Sprintf("HTTP %d", int(s)) }
 
 func getJSON(ctx context.Context, client *http.Client, rawURL string, headers map[string]string, out any) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
@@ -97,7 +145,7 @@ func getJSON(ctx context.Context, client *http.Client, rawURL string, headers ma
 		return err
 	}
 	if resp.StatusCode/100 != 2 {
-		return fmt.Errorf("model list: HTTP %d", resp.StatusCode)
+		return httpStatus(resp.StatusCode)
 	}
 	return json.Unmarshal(body, out)
 }

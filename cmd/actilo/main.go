@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"flag"
@@ -17,12 +18,14 @@ import (
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
 
 	"github.com/HosniBelfeki/actilo/internal/agent"
 	"github.com/HosniBelfeki/actilo/internal/catalog"
+	"github.com/HosniBelfeki/actilo/internal/connect"
 	"github.com/HosniBelfeki/actilo/internal/desktop"
 	"github.com/HosniBelfeki/actilo/internal/driver"
 	"github.com/HosniBelfeki/actilo/internal/egress"
@@ -35,13 +38,15 @@ import (
 	"github.com/HosniBelfeki/actilo/internal/readiness"
 	"github.com/HosniBelfeki/actilo/internal/redact"
 	"github.com/HosniBelfeki/actilo/internal/routine"
+	"github.com/HosniBelfeki/actilo/internal/speech"
 	"github.com/HosniBelfeki/actilo/internal/trace"
+	"github.com/HosniBelfeki/actilo/internal/update"
 	"github.com/HosniBelfeki/actilo/internal/voice"
 	"github.com/HosniBelfeki/actilo/pkg/config"
 )
 
 // version is set at build time with -ldflags "-X main.version=...".
-var version = "0.4.0"
+var version = "0.5.0"
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -74,6 +79,8 @@ func main() {
 		err = cmdServe(ctx, args)
 	case "mcp":
 		err = cmdMCP(ctx, args)
+	case "connect":
+		err = cmdConnect(args)
 	case "doctor":
 		err = cmdDoctor(args)
 	case "replay":
@@ -188,6 +195,8 @@ func cmdRun(ctx context.Context, args []string) error {
 			case "confirm_request":
 				fmt.Printf("[confirm] %s (%s): denied. Approve risky steps in the HUD or the pill (actilo serve, actilo pilot)\n", ev.Command, ev.Message)
 				engine.ResolveConfirm(ev.ConfirmID, false)
+			case "question":
+				engine.Steer(readAnswer(os.Stdin, ev))
 			case "safety_blocked":
 				fmt.Printf("[blocked] %s: %s\n", ev.Command, ev.Message)
 			case "preview":
@@ -198,6 +207,9 @@ func cmdRun(ctx context.Context, args []string) error {
 		}
 	}()
 
+	if st, err := os.Stdin.Stat(); err != nil || st.Mode()&os.ModeCharDevice == 0 {
+		engine.SetUnattended(true) // a script: nobody reads a question
+	}
 	res, err := engine.Run(ctx, goal)
 	if err != nil {
 		return err
@@ -205,6 +217,26 @@ func cmdRun(ctx context.Context, args []string) error {
 	fmt.Printf("Done [%s]: %s  (%d turns, %d actions, %s)\n",
 		res.State, res.Summary, res.Turns, res.ActionsRun, res.Duration.Round(1e6))
 	return nil
+}
+
+// readAnswer asks a question of the agent in the terminal. A number picks one
+// of the answers offered.
+func readAnswer(in io.Reader, ev agent.Event) string {
+	fmt.Printf("[question] %s\n", ev.Message)
+	options, _ := ev.Meta["options"].([]string)
+	for i, o := range options {
+		fmt.Printf("  %d. %s\n", i+1, o)
+	}
+	fmt.Print("> ")
+	line, _ := bufio.NewReader(in).ReadString('\n')
+	line = strings.TrimSpace(line)
+	if n, err := strconv.Atoi(line); err == nil && n >= 1 && n <= len(options) {
+		return options[n-1]
+	}
+	if line == "" {
+		return "No answer. Decide yourself if it can be undone."
+	}
+	return line
 }
 
 func cmdServe(ctx context.Context, args []string) error {
@@ -247,7 +279,7 @@ func cmdPilot(ctx context.Context, args []string) error {
 		return err
 	}
 	if envErr == nil && cfg.Provider == config.ProviderMock {
-		fmt.Printf("No model key found: Actilo runs the offline demo model.\nAdd your key to %s, then restart Actilo.\n", envPath)
+		fmt.Printf("No model key found: Actilo runs the offline demo model.\nPaste a key in the pill, or add it to %s and restart Actilo.\n", envPath)
 	}
 	cfg = applySavedModel(cfg, fs)
 	if !flagSet(fs, "listen") && usesDefaultPort(cfg.ListenAddr) {
@@ -275,6 +307,7 @@ func cmdPilot(ctx context.Context, args []string) error {
 
 	srv := hud.NewServer(cfg, drv, brain, engine)
 	srv.SetLocalVoice(phonon.New(filepath.Join(config.DataDir(), "phonon")))
+	srv.SetUpdates(update.New(version, config.DataDir()))
 	if hk, ok := drv.(interface{ WatchHotkey(context.Context, func()) }); ok {
 		go hk.WatchHotkey(ctx, func() {
 			srv.TriggerUIEvent("toggle_listen")
@@ -533,6 +566,78 @@ func cmdMCP(ctx context.Context, args []string) error {
 	return srv.Serve(ctx, os.Stdin, os.Stdout)
 }
 
+// cmdConnect adds Actilo to coding agents as an MCP server, or takes it out.
+func cmdConnect(args []string) error {
+	remove, mode := false, ""
+	var ids []string
+	for i := 0; i < len(args); i++ {
+		switch a := args[i]; {
+		case a == "--remove":
+			remove = true
+		case a == "--mode" && i+1 < len(args):
+			i++
+			mode = args[i]
+		case strings.HasPrefix(a, "--mode="):
+			mode = strings.TrimPrefix(a, "--mode=")
+		case strings.HasPrefix(a, "-"):
+			return fmt.Errorf("unknown flag %q (use --mode and --remove)", a)
+		default:
+			ids = append(ids, a)
+		}
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	serve := []string{"mcp"}
+	if mode != "" {
+		m, ok := modes.Parse(mode)
+		if !ok {
+			return fmt.Errorf("unknown mode %q (drive, background, guide, dry-run)", mode)
+		}
+		serve = append(serve, "--mode", string(m))
+	}
+	if len(ids) == 0 {
+		fmt.Println("Connect Actilo to a coding agent: actilo connect <agent> [--mode dry-run] [--remove]")
+		fmt.Println()
+		for _, a := range connect.Agents() {
+			state := ""
+			if a.Installed() {
+				state = "found on this computer"
+			}
+			fmt.Printf("  %-16s %-20s %s\n", a.ID, a.Name, state)
+		}
+		fmt.Printf("\nAny other MCP client: add this to its settings.\n%s\n", connect.Snippet(exe, serve))
+		return nil
+	}
+	for _, id := range ids {
+		a, ok := connect.Find(id)
+		if !ok {
+			return fmt.Errorf("unknown agent %q. Run \"actilo connect\" for the list", id)
+		}
+		var path string
+		if remove {
+			path, err = a.Remove()
+		} else {
+			path, err = a.Add(exe, serve)
+		}
+		if err != nil {
+			return err
+		}
+		if remove {
+			fmt.Printf("Actilo was removed from %s.\n", a.Name)
+			continue
+		}
+		fmt.Printf("%s can use Actilo now. %s\n", a.Name, a.Next)
+		if path != "" {
+			fmt.Printf("  Changed: %s\n", path)
+		}
+		fmt.Println("  Steps that need your approval, such as Send or Delete, are refused.")
+		fmt.Printf("  Undo: actilo connect %s --remove\n", a.ID)
+	}
+	return nil
+}
+
 func cmdDoctor(args []string) error {
 	asJSON := false
 	probe := true
@@ -603,6 +708,9 @@ func cmdPrivacy(args []string) error {
 	pol := egress.FromEnv(readiness.PlannerURL(cfg), readiness.DeciderURL(cfg))
 	fmt.Println("What leaves this computer when Actilo runs")
 	fmt.Println()
+	if cfg.Commands && cfg.Provider != config.ProviderMock {
+		defer fmt.Println("  Commands and files: Actilo runs a command or reads a file only after you approve it. The result then goes to the model.\n    Turn both off with ACTILO_COMMANDS=off.")
+	}
 	if cfg.Provider == config.ProviderMock {
 		fmt.Println("  Nothing. The offline demo model runs locally.")
 	} else {
@@ -610,14 +718,20 @@ func cmdPrivacy(args []string) error {
 		fmt.Println("    - your request text and short steering notes")
 		fmt.Println("    - a compressed screenshot for each step (JPEG, scaled down)")
 		fmt.Println("    - the active window title and accessibility labels (marked as untrusted)")
-		fmt.Println("    - your voice, only when you use voice input")
 		fmt.Println("    Password fields are redacted before anything is sent.")
+	}
+	if l, ok := speech.ListenerFor(cfg); ok {
+		fmt.Printf("  To %s, only while the microphone is on: each sentence you say, to turn it into text.\n", l.Name)
 	}
 	if set := live.FromConfig(cfg); set.Key != "" && set.Model != "" {
 		fmt.Printf("  To ai-gateway.vercel.sh (live conversation, model %s), only while you hold one:\n", set.Model)
 		fmt.Println("    - everything your microphone hears")
 		fmt.Println("    - a picture of the screen when you speak, at most every 3 seconds")
 		fmt.Println("    Turn it off for good with ACTILO_LIVE_MODEL=off.")
+	}
+	if update.Enabled() {
+		fmt.Println("  To api.github.com, once a day from the desktop app: \"which version is the latest?\". Nothing about you.")
+		fmt.Println("    Turn it off with ACTILO_UPDATE_CHECK=off.")
 	}
 	if cfg.DeciderModel != "" && cfg.DeciderBaseURL != "" {
 		fmt.Printf("  To %s (decision lane, model %s): short descriptions of risky steps.\n", cfg.DeciderBaseURL, cfg.DeciderModel)
@@ -752,6 +866,7 @@ Usage:
   actilo pilot   [flags]              Floating pill, overlay and hotkeys on your desktop
   actilo serve   [flags]              Dashboard and REST/WebSocket API (browser or Docker)
   actilo run     [flags] "<goal>"     Run one task from the terminal
+  actilo connect <agent> [--remove]   Add Actilo to Claude Code, Codex, Cursor and others
   actilo mcp     [flags]              MCP server on stdio (Claude Code, Cursor, other agents)
   actilo routine list|show|save|run|delete   Saved, replayable step lists
   actilo doctor  [--json] [flags]     What is missing, and how to fix it

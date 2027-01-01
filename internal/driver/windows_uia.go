@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -48,14 +49,14 @@ class ActiloUIA {
 
     // Everything is asked for in one call to the app. One call per control and
     // property would take many times longer.
-    static CacheRequest Ask() {
+    static CacheRequest Ask(AutomationElementMode mode) {
         var ask = new CacheRequest();
         ask.Add(AutomationElement.NameProperty);
         ask.Add(AutomationElement.ControlTypeProperty);
         ask.Add(AutomationElement.BoundingRectangleProperty);
         ask.Add(AutomationElement.IsPasswordProperty);
         ask.Add(ValuePattern.ValueProperty);
-        ask.AutomationElementMode = AutomationElementMode.None;
+        ask.AutomationElementMode = mode;
         return ask;
     }
 
@@ -83,7 +84,7 @@ class ActiloUIA {
     // Returns false when there are more controls than it lists.
     static bool Collect(AutomationElement root, int sw, int sh, bool redactPwd, List<string> outJson) {
         AutomationElementCollection found;
-        using (Ask().Activate()) found = root.FindAll(TreeScope.Descendants, Wanted);
+        using (Ask(AutomationElementMode.None).Activate()) found = root.FindAll(TreeScope.Descendants, Wanted);
         foreach (AutomationElement el in found) {
             var c = el.Cached;
             Rect r = c.BoundingRectangle;
@@ -110,6 +111,52 @@ class ActiloUIA {
         return true;
     }
 
+    static string Plain(string s) {
+        s = (s ?? "").Trim();
+        if (s.Length > 80) s = s.Substring(0, 80);
+        var sb = new StringBuilder(s.Length);
+        foreach (char c in s) {
+            if (c == '\n' || c == '\t') sb.Append(' ');
+            else if (c >= 32) sb.Append(c);
+        }
+        return sb.ToString();
+    }
+
+    // Presses the control with this role, name and place, through the app and
+    // without the mouse or the focus. "none" means that it is not there any more
+    // or that it cannot be pressed this way.
+    static string Press(IntPtr window, string role, string name, int x, int y, int sw, int sh) {
+        AutomationElementCollection all;
+        using (Ask(AutomationElementMode.Full).Activate()) all = AutomationElement.FromHandle(window).FindAll(TreeScope.Descendants, Wanted);
+        AutomationElement hit = null;
+        foreach (AutomationElement el in all) {
+            var c = el.Cached;
+            Rect r = c.BoundingRectangle;
+            if (r.IsEmpty || ShortRole(c.ControlType.ProgrammaticName) != role || Plain(c.Name) != name) continue;
+            if (Math.Abs(Grid(r.Left + r.Width / 2.0, sw, 0) - x) > 3 || Math.Abs(Grid(r.Top + r.Height / 2.0, sh, 0) - y) > 3) continue;
+            hit = el;
+            break;
+        }
+        if (hit == null) return "none";
+        object p;
+        System.Action act = null;
+        if (hit.TryGetCurrentPattern(InvokePattern.Pattern, out p)) act = ((InvokePattern)p).Invoke;
+        else if (hit.TryGetCurrentPattern(TogglePattern.Pattern, out p)) act = ((TogglePattern)p).Toggle;
+        else if (hit.TryGetCurrentPattern(SelectionItemPattern.Pattern, out p)) act = ((SelectionItemPattern)p).Select;
+        else if (hit.TryGetCurrentPattern(ExpandCollapsePattern.Pattern, out p)) {
+            var e = (ExpandCollapsePattern)p;
+            act = () => { if (e.Current.ExpandCollapseState == ExpandCollapseState.Expanded) e.Collapse(); else e.Expand(); };
+        }
+        if (act == null) return "none";
+        // A button that opens a dialog answers only when the dialog closes.
+        bool failed = false;
+        var t = new System.Threading.Thread(() => { try { act(); } catch { failed = true; } });
+        t.IsBackground = true;
+        t.Start();
+        t.Join(1200);
+        return failed ? "none" : "pressed";
+    }
+
     static int Grid(double v, int size, int least) {
         return Math.Max(least, Math.Min(1000, (int)Math.Round(v / size * 1000.0)));
     }
@@ -121,16 +168,44 @@ class ActiloUIA {
         // Before anything asks for a size: otherwise the first list mixes real
         // pixels with a scaled screen size, and every position in it is off.
         SetProcessDPIAware();
+        // Windows would use an old code page here, and names such as "Reduire" with an accent or
+        // any Arabic one would arrive as question marks.
+        var utf8 = new UTF8Encoding(false);
+        var input = new System.IO.StreamReader(Console.OpenStandardInput(), utf8);
+        Console.SetOut(new System.IO.StreamWriter(Console.OpenStandardOutput(), utf8));
         string line;
-        while ((line = Console.ReadLine()) != null) {
-            bool redact = line.Trim() != "0";
+        while ((line = input.ReadLine()) != null) {
+            // "list REDACT WINDOW...", or "press WINDOW ROLE NAME X Y", with tabs
+            // between them. Without a window it is the one in front.
+            string[] part = line.Split('\t');
+            if (part[0] == "press" && part.Length == 6) {
+                string done = "none";
+                try {
+                    done = Press(new IntPtr(long.Parse(part[1])), part[2], part[3], int.Parse(part[4]), int.Parse(part[5]),
+                        Math.Max(1, GetSystemMetrics(0)), Math.Max(1, GetSystemMetrics(1)));
+                } catch { }
+                Console.WriteLine("{\"state\":\"" + done + "\"}");
+                Console.Out.Flush();
+                continue;
+            }
+            bool redact = part.Length < 2 || part[1] != "0";
             var items = new List<string>();
             string state = "ok";
             try {
-                IntPtr fg = GetForegroundWindow();
                 int sw = Math.Max(1, GetSystemMetrics(0));
                 int sh = Math.Max(1, GetSystemMetrics(1));
-                if (fg != IntPtr.Zero && !Collect(AutomationElement.FromHandle(fg), sw, sh, redact, items)) state = "partial";
+                var windows = new List<IntPtr>();
+                for (int i = 2; i < part.Length; i++) windows.Add(new IntPtr(long.Parse(part[i])));
+                if (windows.Count == 0) windows.Add(GetForegroundWindow());
+                for (int i = 0; i < windows.Count; i++) {
+                    if (windows[i] == IntPtr.Zero) continue;
+                    try {
+                        if (!Collect(AutomationElement.FromHandle(windows[i]), sw, sh, redact, items)) { state = "partial"; break; }
+                    } catch {
+                        if (i == 0) throw;
+                        state = "partial"; // a menu closed while it was read
+                    }
+                }
             } catch {
                 state = "failed"; // the window closed or refused, so what is missing is unknown
             }
@@ -173,6 +248,52 @@ func uiaHelperCommand() (*exec.Cmd, error) {
 // computer that cannot run the helper, ErrControlsUnread when the window did not
 // answer, and the first controls with ErrControlsPartial when there are too many.
 func (u *uiaBridge) Elements(ctx context.Context, redactPasswords bool) ([]Element, error) {
+	return u.ElementsOf(ctx, nil, redactPasswords)
+}
+
+// ElementsOf is Elements for a window with its menus, or for the window in front
+// when there is none in the list.
+func (u *uiaBridge) ElementsOf(ctx context.Context, in []uintptr, redactPasswords bool) ([]Element, error) {
+	redact := 1
+	if !redactPasswords {
+		redact = 0
+	}
+	line := fmt.Sprintf("list\t%d", redact)
+	for _, h := range in {
+		line += fmt.Sprintf("\t%d", h)
+	}
+	answer, err := u.ask(ctx, line+"\n")
+	if err != nil || answer == nil {
+		return nil, err
+	}
+	switch answer.State {
+	case "failed":
+		return answer.Elements, ErrControlsUnread
+	case "partial":
+		return answer.Elements, ErrControlsPartial
+	}
+	return answer.Elements, nil
+}
+
+// press asks the app of a window to press one of its controls. It reports
+// false when that is not possible, and nothing was pressed then.
+func (u *uiaBridge) press(ctx context.Context, window uintptr, el Element) bool {
+	answer, err := u.ask(ctx, fmt.Sprintf("press\t%d\t%s\t%s\t%d\t%d\n", window, el.Role, oneLineLabel(el.Label), el.X, el.Y))
+	return err == nil && answer != nil && answer.State == "pressed"
+}
+
+func oneLineLabel(s string) string {
+	return strings.NewReplacer("\t", " ", "\n", " ", "\r", "").Replace(s)
+}
+
+type uiaAnswer struct {
+	State    string    `json:"state"`
+	Elements []Element `json:"elements"`
+}
+
+// ask sends one line to the helper and waits for its answer. It returns nil on
+// a computer that cannot run the helper.
+func (u *uiaBridge) ask(ctx context.Context, line string) (*uiaAnswer, error) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	if u.broken {
@@ -182,21 +303,14 @@ func (u *uiaBridge) Elements(ctx context.Context, redactPasswords bool) ([]Eleme
 		u.broken = true
 		return nil, nil
 	}
-
-	req := "1\n"
-	if !redactPasswords {
-		req = "0\n"
-	}
-
 	type res struct {
-		elems []Element
-		state string
-		err   error
+		answer *uiaAnswer
+		err    error
 	}
 	ch := make(chan res, 1)
 	stdin, stdout := u.stdin, u.stdout
 	go func() {
-		if _, err := io.WriteString(stdin, req); err != nil {
+		if _, err := io.WriteString(stdin, line); err != nil {
 			ch <- res{err: err}
 			return
 		}
@@ -208,15 +322,12 @@ func (u *uiaBridge) Elements(ctx context.Context, redactPasswords bool) ([]Eleme
 			ch <- res{err: err}
 			return
 		}
-		var answer struct {
-			State    string    `json:"state"`
-			Elements []Element `json:"elements"`
-		}
-		if err := json.Unmarshal(stdout.Bytes(), &answer); err != nil {
+		answer := new(uiaAnswer)
+		if err := json.Unmarshal(stdout.Bytes(), answer); err != nil {
 			ch <- res{err: err}
 			return
 		}
-		ch <- res{elems: answer.Elements, state: answer.State}
+		ch <- res{answer: answer}
 	}()
 
 	timer := time.NewTimer(u.limit)
@@ -227,13 +338,7 @@ func (u *uiaBridge) Elements(ctx context.Context, redactPasswords bool) ([]Eleme
 			u.resetLocked()
 			return nil, ErrControlsUnread
 		}
-		switch r.state {
-		case "failed":
-			return r.elems, ErrControlsUnread
-		case "partial":
-			return r.elems, ErrControlsPartial
-		}
-		return r.elems, nil
+		return r.answer, nil
 	case <-timer.C:
 		u.resetLocked()
 		return nil, ErrControlsUnread
@@ -294,7 +399,7 @@ func ensureUIAHelperBuilt() (string, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
-	exePath := filepath.Join(dir, "actilo-uia-v4.exe")
+	exePath := filepath.Join(dir, "actilo-uia-v7.exe")
 	if st, err := os.Stat(exePath); err == nil && st.Size() > 0 {
 		return exePath, nil
 	}
@@ -304,7 +409,7 @@ func ensureUIAHelperBuilt() (string, error) {
 		return "", fmt.Errorf("csc.exe not found")
 	}
 
-	srcPath := filepath.Join(dir, "actilo-uia-v4.cs")
+	srcPath := filepath.Join(dir, "actilo-uia-v7.cs")
 	if err := os.WriteFile(srcPath, []byte(uiaHelperSource), 0o600); err != nil {
 		return "", err
 	}

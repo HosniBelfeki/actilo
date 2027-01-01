@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"image"
+	"math"
 	"os"
 	"runtime"
 	"strings"
@@ -74,8 +75,9 @@ const (
 	mouseEventHWheel     = 0x1000
 	mouseEventAbsolute   = 0x8000
 
-	keyEventKeyUp   = 0x0002
-	keyEventUnicode = 0x0004
+	keyEventExtended = 0x0001
+	keyEventKeyUp    = 0x0002
+	keyEventUnicode  = 0x0004
 
 	vkEscape = 0x1B
 )
@@ -145,6 +147,7 @@ type WindowsDriver struct {
 	overlay  *windowsOverlay
 	presence *windowsPresence
 	uia      *uiaBridge
+	share    sharing
 	ownEsc   atomic.Int64 // when Actilo itself last pressed Esc, in Unix ms
 }
 
@@ -309,12 +312,21 @@ func (w *WindowsDriver) Capabilities() Capabilities {
 		Name:          "windows-win32",
 		Accessibility: true,
 		NativeOverlay: true,
-		MouseTakeover: true,
+		MouseTakeover: !w.share.on.Load(),
 	}
 }
 
-// Capture grabs the primary Windows monitor via BitBlt into an RGBA image.
+// Capture returns a picture of the primary monitor. On a shared desktop it
+// shows only the agent's window while the person uses another one.
 func (w *WindowsDriver) Capture(_ context.Context) (image.Image, error) {
+	if w.share.on.Load() {
+		return w.captureShared()
+	}
+	return captureScreen()
+}
+
+// captureScreen grabs the primary monitor via BitBlt into an RGBA image.
+func captureScreen() (image.Image, error) {
 	sw, sh := winScreenSize()
 	if sw <= 0 || sh <= 0 {
 		return nil, fmt.Errorf("invalid screen dimensions %dx%d", sw, sh)
@@ -391,6 +403,9 @@ func (w *WindowsDriver) Context(ctx context.Context) (DesktopContext, error) {
 
 	title := ""
 	hwnd, _, _ := procGetForegroundWindow.Call()
+	if own, _ := w.ownWindow(); own != 0 {
+		hwnd = lastPopup(own)
+	}
 	if hwnd != 0 {
 		buf := make([]uint16, 256)
 		n, _, _ := procGetWindowTextW.Call(hwnd, uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)))
@@ -415,7 +430,28 @@ func (w *WindowsDriver) Elements(ctx context.Context, redactPasswords bool) ([]E
 	if w.uia == nil {
 		return nil, nil
 	}
-	return w.uia.Elements(ctx, redactPasswords)
+	own, gone := w.ownWindow()
+	if gone {
+		return nil, ErrWindowGone
+	}
+	var in []uintptr
+	if own != 0 && !responds(own) {
+		return nil, ErrControlsUnread
+	}
+	if own != 0 {
+		if userElsewhere(own) {
+			w.unminimize(own)
+			w.wake(own)
+		}
+		in = controlWindows(own)
+	}
+	elems, err := w.uia.ElementsOf(ctx, in, redactPasswords)
+	if w.share.on.Load() {
+		w.share.mu.Lock()
+		w.share.last = elems
+		w.share.mu.Unlock()
+	}
+	return elems, err
 }
 
 // MoveWindowByDelta moves a matching window by (dx, dy) pixels (used for borderless pill dragging).
@@ -526,6 +562,16 @@ func (w *WindowsDriver) Click(ctx context.Context, px, py int, button string, co
 	if count <= 0 {
 		count = 1
 	}
+	if w.share.on.Load() {
+		return w.clickShared(ctx, px, py, button, count)
+	}
+	return w.clickHere(ctx, px, py, button, count)
+}
+
+func (w *WindowsDriver) clickHere(ctx context.Context, px, py int, button string, count int) error {
+	if err := w.checkReach(px, py); err != nil {
+		return err
+	}
 	if err := w.GlideTo(ctx, px, py); err != nil {
 		return err
 	}
@@ -549,7 +595,17 @@ func (w *WindowsDriver) Click(ctx context.Context, px, py int, button string, co
 
 // Drag drags from (x1, y1) to (x2, y2).
 func (w *WindowsDriver) Drag(ctx context.Context, x1, y1, x2, y2 int, button string) error {
+	if own, _ := w.ownWindow(); own != 0 && userElsewhere(own) && !inOwnWindow(own, x1, y1) {
+		return ErrOutsideWindow
+	}
+	return w.withFocus(ctx, func() error { return w.dragHere(ctx, x1, y1, x2, y2, button) })
+}
+
+func (w *WindowsDriver) dragHere(ctx context.Context, x1, y1, x2, y2 int, button string) error {
 	downFlag, upFlag := winMouseFlags(button)
+	if err := w.checkReach(x1, y1); err != nil {
+		return err
+	}
 	if err := w.GlideTo(ctx, x1, y1); err != nil {
 		return err
 	}
@@ -564,12 +620,72 @@ func (w *WindowsDriver) Drag(ctx context.Context, x1, y1, x2, y2 int, button str
 	})
 }
 
+// dragPath drags through all the points without letting go.
+func (w *WindowsDriver) dragPath(ctx context.Context, path []Point, button string) error {
+	own, _ := w.ownWindow()
+	for _, p := range path {
+		if own != 0 && userElsewhere(own) && !inOwnWindow(own, p.X, p.Y) {
+			return ErrOutsideWindow
+		}
+	}
+	return w.withFocus(ctx, func() error {
+		start := path[0]
+		if err := w.checkReach(start.X, start.Y); err != nil {
+			return err
+		}
+		if err := w.GlideTo(ctx, start.X, start.Y); err != nil {
+			return err
+		}
+		if err := w.MoveMouse(ctx, start.X, start.Y, "fast"); err != nil {
+			return err
+		}
+		down, up := winMouseFlags(button)
+		return withPointClear(start.X, start.Y, func() error {
+			w.presence.click()
+			sendMouseButton(down)
+			defer sendMouseButton(up)
+			at := start
+			for _, p := range path[1:] {
+				// Short steps, because apps join them with straight lines.
+				steps := max(1, int(math.Hypot(float64(p.X-at.X), float64(p.Y-at.Y))/12))
+				for i := 1; i <= steps; i++ {
+					sendMouseMove(at.X+(p.X-at.X)*i/steps, at.Y+(p.Y-at.Y)*i/steps)
+					if err := sleepCtx(ctx, 3*time.Millisecond); err != nil {
+						return err
+					}
+				}
+				at = p
+				w.presence.follow(p.X, p.Y)
+			}
+			return sleepCtx(ctx, 20*time.Millisecond)
+		})
+	})
+}
+
 // Scroll scrolls at (px, py).
 func (w *WindowsDriver) Scroll(ctx context.Context, px, py int, direction string, count int) error {
+	if own, _ := w.ownWindow(); own == 0 && w.share.on.Load() && (px > 0 || py > 0) {
+		if h := rootOwner(windowAt(px, py)); isAppWindow(h) {
+			w.setOwnWindow(h)
+		}
+	} else if own != 0 {
+		if b, ok := windowBounds(lastPopup(own)); ok && px <= 0 && py <= 0 {
+			px, py = (b.Min.X+b.Max.X)/2, (b.Min.Y+b.Max.Y)/2 // not wherever the person left the mouse
+		} else if userElsewhere(own) && !inOwnWindow(own, px, py) {
+			return ErrOutsideWindow
+		}
+	}
+	return w.withFocus(ctx, func() error { return w.scrollHere(ctx, px, py, direction, count) })
+}
+
+func (w *WindowsDriver) scrollHere(ctx context.Context, px, py int, direction string, count int) error {
 	if count <= 0 {
 		count = 3
 	}
 	if px > 0 || py > 0 {
+		if err := w.checkReach(px, py); err != nil {
+			return err
+		}
 		if err := w.GlideTo(ctx, px, py); err != nil {
 			return err
 		}
@@ -589,6 +705,7 @@ func (w *WindowsDriver) Scroll(ctx context.Context, px, py int, direction string
 	}
 	in := mouseInputStruct(0, 0, uint32(delta), flag)
 	procSendInput.Call(1, uintptr(unsafe.Pointer(&in)), unsafe.Sizeof(in))
+	noteOwnInput()
 	return nil
 }
 
@@ -605,6 +722,10 @@ func (w *WindowsDriver) PressKey(ctx context.Context, chord string, count int) e
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	return w.withFocus(ctx, func() error { return w.pressHere(ctx, vks, count) })
+}
+
+func (w *WindowsDriver) pressHere(ctx context.Context, vks []uint16, count int) error {
 	ensureForeignFocus()
 	return pressRepeatedly(ctx, count, 25*time.Millisecond, 40*time.Millisecond,
 		func() {
@@ -670,12 +791,15 @@ func (w *WindowsDriver) ReleaseKeys(_ context.Context, key string) error {
 
 // OpenApp opens a Windows application or executable via ShellExecuteW.
 func (w *WindowsDriver) OpenApp(ctx context.Context, target string) error {
-	return openWindowsApp(ctx, target)
+	return w.adoptNewWindow(ctx, func() error { return openWindowsApp(ctx, target) })
 }
 
 // OpenURL opens a URL in the default Windows browser via ShellExecuteW.
-func (w *WindowsDriver) OpenURL(_ context.Context, rawURL string) error {
-	return shellExecute("open", rawURL)
+func (w *WindowsDriver) OpenURL(ctx context.Context, rawURL string) error {
+	if !w.share.on.Load() {
+		return shellExecute("open", rawURL)
+	}
+	return w.openURLShared(ctx, rawURL)
 }
 
 // CursorPosition returns the current physical mouse coordinate.
@@ -784,11 +908,13 @@ func sendMouseMove(px, py int) {
 	ny := int32((int64(py) * 65535) / int64(sh-1))
 	in := mouseInputStruct(nx, ny, 0, mouseEventMove|mouseEventAbsolute)
 	procSendInput.Call(1, uintptr(unsafe.Pointer(&in)), unsafe.Sizeof(in))
+	noteOwnInput()
 }
 
 func sendMouseButton(flags uint32) {
 	in := mouseInputStruct(0, 0, 0, flags)
 	procSendInput.Call(1, uintptr(unsafe.Pointer(&in)), unsafe.Sizeof(in))
+	noteOwnInput()
 }
 
 func mouseInputStruct(dx, dy int32, data, flags uint32) winInput {
@@ -814,16 +940,27 @@ func winMouseFlags(button string) (uint32, uint32) {
 	}
 }
 
+// extendedKey reports whether a key is not on the number pad. Without this
+// mark Windows takes Home or an arrow for the one there, and drops the Shift
+// that should select text.
+func extendedKey(vk uint16) bool {
+	return vk >= 0x21 && vk <= 0x28 || vk == 0x2D || vk == 0x2E || vk == 0x5B
+}
+
 func sendVK(vk uint16, up bool) {
 	var flags uint32
+	if extendedKey(vk) {
+		flags = keyEventExtended
+	}
 	if up {
-		flags = keyEventKeyUp
+		flags |= keyEventKeyUp
 	}
 	in := winKbdInput{
 		Type: inputKeyboard,
 		Ki:   keybdInput{WVk: vk, DwFlags: flags},
 	}
 	procSendInput.Call(1, uintptr(unsafe.Pointer(&in)), unsafe.Sizeof(in))
+	noteOwnInput()
 }
 
 func shellExecute(verb, target string) error {

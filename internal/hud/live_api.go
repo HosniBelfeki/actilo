@@ -17,8 +17,15 @@ import (
 
 // liveStatus tells the UI whether a live conversation can start.
 func (s *Server) liveStatus() map[string]any {
-	ok, why := s.liveSet.Available()
-	return map[string]any{"available": ok, "reason": why, "model": s.liveSet.Model}
+	set := s.liveSettings()
+	ok, why := set.Available()
+	return map[string]any{"available": ok, "reason": why, "model": set.Model}
+}
+
+func (s *Server) liveSettings() live.Settings {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.liveSet
 }
 
 // handleLive is one live conversation over a WebSocket. Binary messages are
@@ -51,7 +58,7 @@ func (s *Server) handleLive(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	h := &liveHost{s: s}
-	session := live.New(s.liveSet, h, c)
+	session := live.New(s.liveSettings(), h, c)
 	h.tell = session.Tell
 
 	go func() {
@@ -133,6 +140,9 @@ func (h *liveHost) TaskStatus() string {
 	if !h.TaskRunning() {
 		return "No task is running."
 	}
+	if q := h.s.engine.Question(); q != "" {
+		return fmt.Sprintf("Waiting for the person to answer: %q", q)
+	}
 	if h.s.engine.State() == agent.StateAwaitingReview {
 		return "Waiting for the person to click Allow or Deny."
 	}
@@ -196,6 +206,12 @@ func (h *liveHost) follow(ctx context.Context, events <-chan agent.Event) {
 				h.mu.Lock()
 				h.doing = ev.Message
 				h.mu.Unlock()
+			case "question":
+				note := fmt.Sprintf("The task asks the person: %q.", ev.Message)
+				if options, _ := ev.Meta["options"].([]string); len(options) > 0 {
+					note += fmt.Sprintf(" Possible answers: %q.", options)
+				}
+				h.tell(note + " Ask them, and pass on their own words with change_task. Never answer for them.")
 			case "confirm_request":
 				h.tell(fmt.Sprintf("The task needs approval before this step: %q. The person must click Allow or Deny.", ev.Message))
 			}

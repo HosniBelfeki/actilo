@@ -13,7 +13,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"mime/multipart"
 	"net/http"
 	"strings"
 	"sync"
@@ -43,8 +42,10 @@ type Service struct {
 	cfg    config.Config
 	client *http.Client
 	local  LocalVoice
+	pol    *egress.Policy
 
 	mu        sync.Mutex
+	listener  Listener
 	ttsOK     bool
 	ttsReason string
 	checkedAt time.Time
@@ -54,10 +55,13 @@ type Service struct {
 // be contacted.
 func New(cfg config.Config) *Service {
 	pol := egress.FromEnv(cfg.TTSURL, cfg.STTURL)
-	return &Service{
+	s := &Service{
 		cfg:    cfg,
 		client: pol.Client(&http.Client{Timeout: 60 * time.Second}),
+		pol:    pol,
 	}
+	s.UseModel(cfg)
+	return s
 }
 
 // UseLocal adds a local voice. Once the user installs it, it is used instead
@@ -71,9 +75,6 @@ func (s *Service) localReady() bool { return s.local != nil && s.local.Installed
 func (s *Service) TTSConfigured() bool {
 	return s != nil && (s.localReady() || s.cfg.TTSURL != "")
 }
-
-// STTConfigured reports whether a speech-to-text URL is set.
-func (s *Service) STTConfigured() bool { return s != nil && s.cfg.STTURL != "" }
 
 // Voice is the configured default voice.
 func (s *Service) Voice() string { return s.cfg.TTSVoice }
@@ -169,51 +170,6 @@ func (s *Service) Speak(ctx context.Context, text, voice string) (io.ReadCloser,
 	return res.Body, ct, nil
 }
 
-// Transcribe sends one recorded sentence (WAV) and returns its text.
-func (s *Service) Transcribe(ctx context.Context, wav []byte) (string, error) {
-	if !s.STTConfigured() {
-		return "", ErrDisabled
-	}
-	var buf bytes.Buffer
-	mw := multipart.NewWriter(&buf)
-	fw, err := mw.CreateFormFile("file", "speech.wav")
-	if err != nil {
-		return "", err
-	}
-	if _, err := fw.Write(wav); err != nil {
-		return "", err
-	}
-	_ = mw.WriteField("model", s.cfg.STTModel)
-	_ = mw.WriteField("response_format", "json")
-	if s.cfg.STTLang != "" {
-		_ = mw.WriteField("language", s.cfg.STTLang)
-	}
-	if err := mw.Close(); err != nil {
-		return "", err
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.cfg.STTURL+"/audio/transcriptions", &buf)
-	if err != nil {
-		return "", err
-	}
-	req.Header.Set("Content-Type", mw.FormDataContentType())
-	s.auth(req, s.cfg.STTAPIKey)
-	res, err := s.client.Do(req)
-	if err != nil {
-		return "", fmt.Errorf("transcription: %w", err)
-	}
-	defer res.Body.Close()
-	if res.StatusCode >= 400 {
-		return "", fmt.Errorf("transcription: %s", apiError(res))
-	}
-	var out struct {
-		Text string `json:"text"`
-	}
-	if err := json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&out); err != nil {
-		return "", fmt.Errorf("transcription: unreadable answer: %w", err)
-	}
-	return strings.TrimSpace(out.Text), nil
-}
-
 // PrepareText turns a Actilo message into something worth hearing: secrets
 // masked, markup and long ids removed, cut to MaxSpeakChars at a sentence end.
 func PrepareText(text string) string {
@@ -248,6 +204,9 @@ func (s *Service) markDown(err error) {
 // apiError reads an OpenAI-shaped error ({"error":{"message"}}) or the status.
 func apiError(res *http.Response) string {
 	raw, _ := io.ReadAll(io.LimitReader(res.Body, 4096))
+	if res.StatusCode == http.StatusPaymentRequired {
+		return "this key has no credit left or reached its spending limit"
+	}
 	var e struct {
 		Error struct {
 			Message string `json:"message"`

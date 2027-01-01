@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0e1014">
+  <title>Computer-use MCP server for Claude Code, Codex, Cursor | Actilo</title>
+  <meta name="description" content="Let Claude Code, Codex or Cursor open apps, click and type on your desktop. Actilo is a free, open-source MCP server for Windows, macOS and Linux.">
+  <link rel="canonical" href="https://actilo.github.io/mcp.html">
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Actilo">
+  <meta property="og:url" content="https://actilo.github.io/mcp.html">
+  <meta property="og:title" content="Computer-use MCP server for Claude Code, Codex, Cursor | Actilo">
+  <meta property="og:description" content="Let Claude Code, Codex or Cursor open apps, click and type on your desktop. Actilo is a free, open-source MCP server for Windows, macOS and Linux.">
+  <meta property="og:image" content="https://actilo.github.io/assets/actilo-social-card.png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="640">
+  <meta property="og:image:alt" content="Actilo: talk to your PC, it does the work. It works with your agent over MCP.">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <link rel="preload" href="assets/fonts/space-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css?v=0.5.0">
+  <script type="module" src="site.js?v=0.5.0"></script>
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebPage",
+      "@id": "https://actilo.github.io/mcp.html",
+      "url": "https://actilo.github.io/mcp.html",
+      "name": "Computer-use MCP server for Claude Code, Codex, Cursor | Actilo",
+      "description": "Let Claude Code, Codex or Cursor open apps, click and type on your desktop. Actilo is a free, open-source MCP server for Windows, macOS and Linux.",
+      "inLanguage": "en",
+      "isPartOf": {
+        "@id": "https://actilo.github.io/#website"
+      },
+      "about": {
+        "@id": "https://actilo.github.io/#app"
+      }
+    },
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Actilo",
+          "item": "https://actilo.github.io/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "MCP server",
+          "item": "https://actilo.github.io/mcp.html"
+        }
+      ]
+    }
+  ]
+}
+  </script>
+</head>
+<body class="mcp-page">
+  <a class="skip" href="#main">Skip to content</a>
+  <canvas id="sky" width="256" height="160" aria-hidden="true"></canvas>
+  <div class="dots" aria-hidden="true"></div>
+
+  <header class="nav top">
+    <a class="brand" href="index.html#main"><img src="assets/actilo-mark.svg" width="32" height="32" alt=""><span>actilo</span></a>
+    <nav class="sections" id="sections" aria-label="Main">
+      <a href="index.html#demo" class="in-menu">Demo</a>
+      <a href="index.html#how">How it works</a>
+      <a href="index.html#safety">Safety</a>
+      <a href="mcp.html" aria-current="page">MCP server</a>
+      <a href="index.html#build">SDKs</a>
+    </nav>
+    <div class="acts">
+      <a class="act act-demo" href="index.html#demo"><i><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6.5 4.2v11.6L16 10Z"/></svg></i>Demo</a>
+      <a class="act act-git" href="https://github.com/HosniBelfeki/actilo" aria-label="Actilo on GitHub"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg><span>GitHub</span></a>
+      <a class="act act-get" href="index.html#install">Download</a>
+      <button class="burger" type="button" aria-label="Menu" aria-expanded="false" aria-controls="sections"><i></i><i></i></button>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero">
+      <h1>A computer-use<br><span>MCP server</span></h1>
+      <p class="lede">Actilo lets Claude Code, Codex, Cursor and other MCP clients open apps, click and type on your desktop. It is free, open source, and runs on Windows, macOS and Linux.</p>
+      <div class="cta">
+        <a class="btn btn-primary" href="#setup">Set it up</a>
+        <a class="btn btn-glass" href="index.html#demo">Watch the demos</a>
+      </div>
+      <figure class="film">
+        <div class="screen">
+          <video controls muted playsinline preload="none" width="1440" height="810" poster="assets/demo-excel.webp" aria-label="Claude Code fills an Excel sheet through Actilo, adds totals and a chart, and exports a PDF.">
+            <source src="assets/demo-excel.mp4" type="video/mp4">
+          </video>
+        </div>
+      </figure>
+    </section>
+
+    <section id="setup">
+      <h2>One command per agent</h2>
+      <p class="sub"><a href="index.html#install">Install Actilo</a>, then run the line for your agent. Actilo needs no model key for this. Only <code>desktop_task</code> uses one.</p>
+      <div class="codes">
+        <article><h3>Claude Code</h3><pre tabindex="0"><code>actilo connect claude-code</code></pre></article>
+        <article><h3>Codex</h3><pre tabindex="0"><code>actilo connect codex</code></pre></article>
+        <article><h3>Cursor</h3><pre tabindex="0"><code>actilo connect cursor</code></pre></article>
+        <article><h3>Claude Desktop</h3><pre tabindex="0"><code>actilo connect claude-desktop</code></pre></article>
+        <article><h3>Windsurf</h3><pre tabindex="0"><code>actilo connect windsurf</code></pre></article>
+        <article><h3>Google Antigravity</h3><pre tabindex="0"><code>actilo connect antigravity</code></pre></article>
+      </div>
+      <p class="fine">Add <code>--mode dry-run</code> to let the agent plan without touching anything. Add <code>--remove</code> to take Actilo out again.</p>
+    </section>
+
+    <section id="other">
+      <h2>Any other MCP client</h2>
+      <p class="sub">Put this in the settings of your client. It starts in dry run, so nothing is clicked until you remove the last two arguments.</p>
+      <div class="codes two">
+        <article><h3>Configuration</h3><pre tabindex="0"><code>{
+  "mcpServers": {
+    "actilo": {
+      "command": "actilo",
+      "args": ["mcp", "--mode", "dry-run"]
+    }
+  }
+}</code></pre></article>
+        <article><h3>Then ask your agent</h3><pre tabindex="0"><code>Use Actilo to open the calculator
+and work out 15% of 14,970.</code></pre></article>
+      </div>
+    </section>
+
+    <section id="tools">
+      <h2>The tools your agent gets</h2>
+      <dl>
+        <dt><code>desktop_snapshot</code></dt><dd>A picture of the screen with the names of the controls. It can zoom in on a part.</dd>
+        <dt><code>desktop_elements</code></dt><dd>The controls of the window in front, without a picture.</dd>
+        <dt><code>desktop_act</code></dt><dd>Clicks, types, scrolls, draws, and opens apps and web pages.</dd>
+        <dt><code>desktop_windows</code></dt><dd>Lists the open windows, or picks the one to work in. Windows only for now.</dd>
+        <dt><code>desktop_annotate</code></dt><dd>Draws a mark on the screen to show you where something is. Windows only for now.</dd>
+        <dt><code>desktop_task</code></dt><dd>Hands a whole task to Actilo, which does it with the model you set up.</dd>
+      </dl>
+    </section>
+
+    <section class="safety" id="control">
+      <h2>You stay in control</h2>
+      <ul>
+        <li><b>You see who is acting</b> On Windows, light runs around the agent's window, and a badge shows the name of the agent.</li>
+        <li><b>You keep working</b> On Windows, the agent has a window of its own. You go on in any other one, and its pictures show only its own window.</li>
+        <li><b>You can stop it</b> Press Esc twice on Windows. On macOS and Linux with X11, move the mouse. The agent then has to ask you before it goes on.</li>
+        <li><b>Risky steps are refused</b> An agent cannot click Send, Pay or Delete on its own.</li>
+        <li><b>Its own browser</b> On Windows, web pages open in a separate profile that is not signed in to your accounts.</li>
+        <li><b>No telemetry</b> Actilo sends nothing home. Your agent receives the pictures it asks for.</li>
+      </ul>
+      <p class="more"><a href="https://github.com/HosniBelfeki/actilo/blob/main/docs/SAFETY.md">Read the safety rules</a><a href="https://glama.ai/mcp/servers/HosniBelfeki/actilo">See it on Glama</a></p>
+    </section>
+  </main>
+
+  <footer class="end">
+    <svg class="word" viewBox="-6 0 234 80" role="img" aria-label="actilo"><g fill="none" stroke="#f5f4ef" stroke-width="9" stroke-linecap="round"><circle cx="24" cy="50" r="19"/><path d="M43 31V69M92.55 37.79A19 19 0 1 0 92.55 62.21M112 14V60Q112 69 121 69M103 31H123M141 31V69M161 10V69"/><circle cx="198" cy="50" r="19"/></g><circle class="dot" cx="141" cy="13" r="6.8"/></svg>
+    <p>Open source under the MIT License.</p>
+    <p class="links"><a href="https://github.com/HosniBelfeki/actilo">GitHub</a><a href="https://github.com/HosniBelfeki/actilo/releases/latest">Releases</a><a href="https://github.com/HosniBelfeki/actilo/blob/main/SECURITY.md">Security</a><a href="mcp.html">MCP server</a><a href="companion.html">The Lens</a></p>
+  </footer>
+</body>
+</html>

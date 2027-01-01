@@ -13,9 +13,7 @@ import (
 	"net/url"
 	"strings"
 	"sync"
-	"time"
 
-	"github.com/HosniBelfeki/actilo/internal/egress"
 	"github.com/HosniBelfeki/actilo/pkg/config"
 	"github.com/gorilla/websocket"
 )
@@ -34,7 +32,7 @@ func NewGeminiBrain(cfg config.Config) *GeminiBrain {
 		baseURL: strings.TrimRight(cfg.BaseURL, "/"),
 		apiKey:  cfg.APIKey,
 		model:   cfg.Model,
-		client:  egress.FromEnv(cfg.BaseURL).Client(&http.Client{Timeout: 90 * time.Second}),
+		client:  serviceClient(cfg.BaseURL),
 	}
 }
 
@@ -46,11 +44,14 @@ func (g *GeminiBrain) StreamTurn(ctx context.Context, in TurnInput) (<-chan Stre
 	parts := []map[string]any{
 		{"text": FormatObservation(in)},
 	}
-	if len(in.ScreenshotJPEG) > 0 {
+	for _, picture := range [][]byte{in.ScreenshotJPEG, in.ZoomJPEG} {
+		if len(picture) == 0 {
+			continue
+		}
 		parts = append(parts, map[string]any{
 			"inlineData": map[string]any{
 				"mimeType": "image/jpeg",
-				"data":     base64.StdEncoding.EncodeToString(in.ScreenshotJPEG),
+				"data":     base64.StdEncoding.EncodeToString(picture),
 			},
 		})
 	}
@@ -75,10 +76,8 @@ func (g *GeminiBrain) StreamTurn(ctx context.Context, in TurnInput) (<-chan Stre
 		"systemInstruction": map[string]any{
 			"parts": []map[string]any{{"text": SystemPrompt()}},
 		},
-		"contents": contents,
-		"generationConfig": map[string]any{
-			"temperature": 0.1,
-		},
+		"contents":         contents,
+		"generationConfig": geminiParams(g.model),
 	}
 
 	body, err := json.Marshal(payload)
@@ -108,6 +107,15 @@ func (g *GeminiBrain) StreamTurn(ctx context.Context, in TurnInput) (<-chan Stre
 		parseGeminiSSE(ctx, resp.Body, ch)
 	}()
 	return ch, nil
+}
+
+// geminiParams are the settings of a request. Gemini 3 and later take a
+// thinking level and want the default temperature.
+func geminiParams(model string) map[string]any {
+	if strings.HasPrefix(model, "gemini-1") || strings.HasPrefix(model, "gemini-2") {
+		return map[string]any{"temperature": 0.1}
+	}
+	return map[string]any{"thinkingConfig": map[string]any{"thinkingLevel": "low"}}
 }
 
 func parseGeminiSSE(ctx context.Context, r io.Reader, ch chan<- StreamChunk) {
@@ -143,6 +151,7 @@ func parseGeminiSSE(ctx context.Context, r io.Reader, ch chan<- StreamChunk) {
 						Text string `json:"text"`
 					} `json:"parts"`
 				} `json:"content"`
+				FinishReason string `json:"finishReason"`
 			} `json:"candidates"`
 		}
 		if err := json.Unmarshal([]byte(data), &ev); err != nil || len(ev.Candidates) == 0 {
@@ -157,9 +166,12 @@ func parseGeminiSSE(ctx context.Context, r io.Reader, ch chan<- StreamChunk) {
 				}
 			}
 		}
+		if ev.Candidates[0].FinishReason == "MAX_TOKENS" {
+			lineBuf.Reset() // cut in the middle: half a command must not run
+		}
 	}
 	if err := scanner.Err(); err != nil && ctx.Err() == nil {
-		ch <- StreamChunk{Err: err}
+		ch <- StreamChunk{Err: streamError("gemini", err)}
 		return
 	}
 	flushLine()
@@ -261,11 +273,14 @@ func (gl *GeminiLiveBrain) StreamTurn(ctx context.Context, in TurnInput) (<-chan
 	}
 
 	parts := []map[string]any{{"text": FormatObservation(in)}}
-	if len(in.ScreenshotJPEG) > 0 {
+	for _, picture := range [][]byte{in.ScreenshotJPEG, in.ZoomJPEG} {
+		if len(picture) == 0 {
+			continue
+		}
 		parts = append(parts, map[string]any{
 			"inlineData": map[string]any{
 				"mimeType": "image/jpeg",
-				"data":     base64.StdEncoding.EncodeToString(in.ScreenshotJPEG),
+				"data":     base64.StdEncoding.EncodeToString(picture),
 			},
 		})
 	}

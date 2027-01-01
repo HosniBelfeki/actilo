@@ -59,6 +59,10 @@ const (
 	EventAction         = "action"
 	EventPreview        = "preview" // dry-run: what would have run
 	EventConfirmRequest = "confirm_request"
+	// EventQuestion asks the user something: Message is the question and
+	// Meta["options"] the answers to pick from. A steer message answers it.
+	EventQuestion       = "question"
+	EventQuestionClosed = "question_closed"
 	EventSafetyBlocked  = "safety_blocked"
 	EventFrame          = "frame"
 	EventError          = "error"

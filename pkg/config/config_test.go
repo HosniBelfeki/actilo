@@ -87,8 +87,8 @@ func TestLoadVercelAIGatewayAutoDetect(t *testing.T) {
 	if cfg.BaseURL != "https://ai-gateway.vercel.sh/v1" {
 		t.Fatalf("BaseURL = %q, want https://ai-gateway.vercel.sh/v1", cfg.BaseURL)
 	}
-	if cfg.Model != "anthropic/claude-sonnet-4" {
-		t.Fatalf("Model = %q, want anthropic/claude-sonnet-4", cfg.Model)
+	if cfg.Model != "anthropic/claude-sonnet-5.6" {
+		t.Fatalf("Model = %q, want anthropic/claude-sonnet-5.6", cfg.Model)
 	}
 	if cfg.APIKey != "vck-test-gateway-key" {
 		t.Fatalf("APIKey mismatch")
@@ -156,6 +156,25 @@ func TestDefaultListenAddrIsLoopback(t *testing.T) {
 	} {
 		if got := ListensBeyondLoopback(addr); got != want {
 			t.Errorf("ListensBeyondLoopback(%q) = %v, want %v", addr, got, want)
+		}
+	}
+}
+
+// A model given with --model must not be replaced by the provider's default.
+func TestChosenModelIsKept(t *testing.T) {
+	for _, p := range []ProviderKind{ProviderAnthropic, ProviderOpenRouter, ProviderGemini, ProviderVercel, ProviderOllama} {
+		cfg := Default()
+		cfg.Provider, cfg.Model = p, "my-model"
+		cfg.Finalize()
+		if cfg.Model != "my-model" {
+			t.Errorf("%s: model = %q", p, cfg.Model)
+		}
+		cfg = Default()
+		cfg.Provider = p
+		cfg.Finalize()
+		base, model := ProviderDefaults(p)
+		if cfg.Model != model || cfg.BaseURL != base {
+			t.Errorf("%s: defaults = %q %q", p, cfg.BaseURL, cfg.Model)
 		}
 	}
 }

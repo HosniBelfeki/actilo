@@ -2,16 +2,14 @@ package provider
 
 import (
 	"bufio"
-	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"strings"
-	"time"
 
-	"github.com/HosniBelfeki/actilo/internal/egress"
 	"github.com/HosniBelfeki/actilo/pkg/config"
 )
 
@@ -33,7 +31,7 @@ func NewOpenAIBrain(cfg config.Config) *OpenAIBrain {
 		baseURL: strings.TrimRight(cfg.BaseURL, "/"),
 		apiKey:  cfg.APIKey,
 		model:   cfg.Model,
-		client:  egress.FromEnv(cfg.BaseURL).Client(&http.Client{Timeout: 90 * time.Second}),
+		client:  serviceClient(cfg.BaseURL),
 	}
 }
 
@@ -90,42 +88,37 @@ func (o *OpenAIBrain) StreamTurn(ctx context.Context, in TurnInput) (<-chan Stre
 			},
 		})
 	}
+	if len(in.ZoomJPEG) > 0 {
+		userParts = append(userParts, map[string]any{
+			"type":      "image_url",
+			"image_url": map[string]any{"url": "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(in.ZoomJPEG), "detail": "high"},
+		})
+	}
 	messages = append(messages, map[string]any{
 		"role":    "user",
 		"content": userParts,
 	})
 
-	payload := map[string]any{
-		"model":       o.model,
-		"messages":    messages,
-		"stream":      true,
-		"temperature": 0.1,
-		"max_tokens":  350,
-	}
-	// Minimize thinking overhead on reasoning-capable models for fast action loops.
-	if strings.Contains(strings.ToLower(o.model), "gemini") || strings.Contains(strings.ToLower(o.model), "gpt-5") {
-		payload["reasoning_effort"] = "low"
-	}
+	payload := chatParams(o.baseURL, o.model)
+	payload["model"] = o.model
+	payload["messages"] = messages
+	payload["stream"] = true
 
-	body, err := json.Marshal(payload)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, o.baseURL+"/chat/completions", bytes.NewReader(body))
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	if o.apiKey != "" {
-		req.Header.Set("Authorization", "Bearer "+o.apiKey)
-	}
-	if o.name == string(config.ProviderOpenRouter) {
-		req.Header.Set("HTTP-Referer", "https://github.com/HosniBelfeki/actilo")
-		req.Header.Set("X-Title", "Actilo")
-	}
-
-	resp, err := send(o.client, "openai", req)
+	resp, err := sendJSON(o.client, o.name, payload, func(body io.Reader) (*http.Request, error) {
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, o.baseURL+"/chat/completions", body)
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("Content-Type", "application/json")
+		if o.apiKey != "" {
+			req.Header.Set("Authorization", "Bearer "+o.apiKey)
+		}
+		if o.name == string(config.ProviderOpenRouter) {
+			req.Header.Set("HTTP-Referer", "https://github.com/HosniBelfeki/actilo")
+			req.Header.Set("X-Title", "Actilo")
+		}
+		return req, nil
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -134,12 +127,12 @@ func (o *OpenAIBrain) StreamTurn(ctx context.Context, in TurnInput) (<-chan Stre
 	go func() {
 		defer close(ch)
 		defer resp.Body.Close()
-		parseOpenAISSE(ctx, resp.Body, ch)
+		parseOpenAISSE(ctx, o.name, resp.Body, ch)
 	}()
 	return ch, nil
 }
 
-func parseOpenAISSE(ctx context.Context, r io.Reader, ch chan<- StreamChunk) {
+func parseOpenAISSE(ctx context.Context, name string, r io.Reader, ch chan<- StreamChunk) {
 	scanner := bufio.NewScanner(r)
 	scanner.Buffer(make([]byte, 0, 64*1024), 2*1024*1024)
 
@@ -176,10 +169,18 @@ func parseOpenAISSE(ctx context.Context, r io.Reader, ch chan<- StreamChunk) {
 				Delta struct {
 					Content string `json:"content"`
 				} `json:"delta"`
+				FinishReason string `json:"finish_reason"`
 			} `json:"choices"`
+			Error *struct {
+				Message string `json:"message"`
+			} `json:"error"`
 		}
 		if err := json.Unmarshal([]byte(data), &ev); err != nil {
 			continue
+		}
+		if ev.Error != nil {
+			ch <- StreamChunk{Err: errors.New(ev.Error.Message)}
+			return
 		}
 		if len(ev.Choices) == 0 {
 			continue
@@ -192,10 +193,13 @@ func parseOpenAISSE(ctx context.Context, r io.Reader, ch chan<- StreamChunk) {
 				lineBuf.WriteRune(chRune)
 			}
 		}
+		if ev.Choices[0].FinishReason == "length" {
+			lineBuf.Reset() // cut in the middle: half a command must not run
+		}
 	}
 
 	if err := scanner.Err(); err != nil && ctx.Err() == nil {
-		ch <- StreamChunk{Err: err}
+		ch <- StreamChunk{Err: streamError(name, err)}
 		return
 	}
 	flushLine()

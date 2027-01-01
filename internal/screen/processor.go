@@ -9,6 +9,7 @@ import (
 	"image"
 	"image/draw"
 	"image/jpeg"
+	"image/png"
 	"math"
 )
 
@@ -64,14 +65,14 @@ func (p Processor) Process(img image.Image) (Frame, error) {
 		if scaledH < 1 {
 			scaledH = 1
 		}
-		work = resizeBilinear(img, scaledW, scaledH)
+		work = resize(img, scaledW, scaledH)
 	} else {
 		work = image.NewRGBA(image.Rect(0, 0, rawW, rawH))
 		draw.Draw(work, work.Bounds(), img, bounds.Min, draw.Src)
 	}
 
-	// Compute perceptual hash BEFORE adding grid lines so grid never skews diff.
-	sig := ComputeDHash(work)
+	// From the raw image, like the one that waiting for the screen compares it to.
+	sig := ComputeDHash(img)
 
 	if p.DrawGrid {
 		drawNormalizedGrid(work)
@@ -180,63 +181,180 @@ func drawNormalizedGrid(dst *image.RGBA) {
 	}
 }
 
-func resizeBilinear(src image.Image, dstW, dstH int) *image.RGBA {
-	sb := src.Bounds()
-	srcW, srcH := sb.Dx(), sb.Dy()
-	dst := image.NewRGBA(image.Rect(0, 0, dstW, scaledMax(dstH, 1)))
-
-	// Fast path for *image.RGBA (Windows BitBlt & MockDriver) — avoids interface boxing per pixel.
-	if rgba, ok := src.(*image.RGBA); ok {
-		srcPix := rgba.Pix
-		srcStride := rgba.Stride
-		dstPix := dst.Pix
-		dstStride := dst.Stride
-		for y := 0; y < dstH; y++ {
-			sy := (y * srcH) / dstH
-			if sy >= srcH {
-				sy = srcH - 1
-			}
-			srcRow := (sb.Min.Y-rgba.Rect.Min.Y+sy)*srcStride + (sb.Min.X-rgba.Rect.Min.X)*4
-			dstRow := y * dstStride
-			for x := 0; x < dstW; x++ {
-				sx := (x * srcW) / dstW
-				if sx >= srcW {
-					sx = srcW - 1
-				}
-				si := srcRow + sx*4
-				di := dstRow + x*4
-				dstPix[di+0] = srcPix[si+0]
-				dstPix[di+1] = srcPix[si+1]
-				dstPix[di+2] = srcPix[si+2]
-				dstPix[di+3] = 255
-			}
-		}
-		return dst
+// resize scales src to dstW x dstH. When it shrinks, every pixel of the source
+// counts, so thin letters stay readable instead of losing strokes.
+func resize(src image.Image, dstW, dstH int) *image.RGBA {
+	in, ok := src.(*image.RGBA)
+	if !ok {
+		in = image.NewRGBA(image.Rect(0, 0, src.Bounds().Dx(), src.Bounds().Dy()))
+		draw.Draw(in, in.Bounds(), src, src.Bounds().Min, draw.Src)
 	}
-
-	xRatio := float64(srcW) / float64(dstW)
-	yRatio := float64(srcH) / float64(dstH)
+	srcW, srcH := in.Bounds().Dx(), in.Bounds().Dy()
+	dst := image.NewRGBA(image.Rect(0, 0, dstW, dstH))
+	// The part of the source that each column covers, at least one pixel.
+	from, to := spans(srcW, dstW)
+	top, bottom := spans(srcH, dstH)
 	for y := 0; y < dstH; y++ {
-		sy := int(float64(y) * yRatio)
-		if sy >= srcH {
-			sy = srcH - 1
-		}
+		row := dst.Pix[y*dst.Stride:]
 		for x := 0; x < dstW; x++ {
-			sx := int(float64(x) * xRatio)
-			if sx >= srcW {
-				sx = srcW - 1
+			var r, g, b uint32
+			for sy := top[y]; sy < bottom[y]; sy++ {
+				line := in.Pix[sy*in.Stride:]
+				for sx := from[x]; sx < to[x]; sx++ {
+					p := line[sx*4 : sx*4+3 : sx*4+3]
+					r += uint32(p[0])
+					g += uint32(p[1])
+					b += uint32(p[2])
+				}
 			}
-			dst.Set(x, y, src.At(sb.Min.X+sx, sb.Min.Y+sy))
+			n := uint32((bottom[y] - top[y]) * (to[x] - from[x]))
+			row[x*4], row[x*4+1], row[x*4+2], row[x*4+3] = uint8((r+n/2)/n), uint8((g+n/2)/n), uint8((b+n/2)/n), 255
 		}
 	}
 	return dst
 }
 
-func scaledMax(a, b int) int {
-	if a > b {
-		return a
+func spans(src, dst int) (from, to []int) {
+	from, to = make([]int, dst), make([]int, dst)
+	for i := range from {
+		from[i] = min(i*src/dst, src-1)
+		to[i] = min(max(((i+1)*src+dst-1)/dst, from[i]+1), src)
 	}
-	return b
+	return from, to
+}
+
+// Area is a part of the screen on the 0 to 1000 grid.
+type Area struct{ X1, Y1, X2, Y2 int }
+
+// minZoom is the smallest side of a zoomed area. A smaller one has no context.
+const minZoom = 60
+
+// NewArea sorts the corners and widens a small area around its middle.
+func NewArea(x1, y1, x2, y2 int) Area {
+	side := func(a, b int) (int, int) {
+		a, b = min(a, b), max(a, b)
+		if grow := minZoom - (b - a); grow > 0 {
+			a = clamp(a-grow/2, 0, 1000-minZoom)
+			b = a + minZoom
+		}
+		return a, b
+	}
+	var z Area
+	z.X1, z.X2 = side(clamp(x1, 0, 1000), clamp(x2, 0, 1000))
+	z.Y1, z.Y2 = side(clamp(y1, 0, 1000), clamp(y2, 0, 1000))
+	return z
+}
+
+// Zoom returns a JPEG of one area in the full detail of the screen. A small
+// area is enlarged up to three times, which helps models read tiny text.
+func (p Processor) Zoom(img image.Image, z Area) ([]byte, error) {
+	crop, err := cut(img, z)
+	if err != nil {
+		return nil, err
+	}
+	out := enlarge(crop, math.Min(3, p.fit(crop)))
+	return encodeJPEG(out, max(p.JPEGQuality, 80))
+}
+
+// maxExact is the largest lossless picture. A photo would be larger, and there
+// a JPEG shows the same.
+const maxExact = 1500 << 10
+
+// ZoomExact is Zoom without loss, to judge colors, borders and letters: a PNG
+// with the pixels of the screen, each shown as a block of 1, 4 or 9. Only an
+// area wider or higher than MaxWidth is scaled down.
+func (p Processor) ZoomExact(img image.Image, z Area) (data []byte, mime string, err error) {
+	crop, err := cut(img, z)
+	if err != nil {
+		return nil, "", err
+	}
+	scale := math.Min(3, p.fit(crop))
+	if scale > 1 {
+		scale = math.Floor(scale)
+	}
+	out := enlarge(crop, scale)
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, out); err != nil {
+		return nil, "", fmt.Errorf("encode png: %w", err)
+	}
+	if buf.Len() <= maxExact {
+		return buf.Bytes(), "image/png", nil
+	}
+	data, err = encodeJPEG(out, 92)
+	return data, "image/jpeg", err
+}
+
+// fit is the scale at which a picture fills the largest size.
+func (p Processor) fit(img image.Image) float64 {
+	b := img.Bounds()
+	return math.Min(float64(p.MaxWidth)/float64(b.Dx()), float64(p.MaxWidth)/float64(b.Dy()))
+}
+
+func enlarge(img *image.RGBA, scale float64) *image.RGBA {
+	b := img.Bounds()
+	return resize(img, max(1, int(math.Round(float64(b.Dx())*scale))), max(1, int(math.Round(float64(b.Dy())*scale))))
+}
+
+func encodeJPEG(img image.Image, quality int) ([]byte, error) {
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, img, &jpeg.Options{Quality: quality}); err != nil {
+		return nil, fmt.Errorf("encode jpeg: %w", err)
+	}
+	return buf.Bytes(), nil
+}
+
+// cut copies one area of the screen.
+func cut(img image.Image, z Area) (*image.RGBA, error) {
+	if img == nil || img.Bounds().Empty() {
+		return nil, fmt.Errorf("nothing to zoom into")
+	}
+	b := img.Bounds()
+	at := func(n, size int) int { return n * size / 1000 }
+	r := image.Rect(at(z.X1, b.Dx()), at(z.Y1, b.Dy()), at(z.X2, b.Dx()), at(z.Y2, b.Dy())).Add(b.Min).Intersect(b)
+	if r.Empty() {
+		return nil, fmt.Errorf("the area is empty")
+	}
+	crop := image.NewRGBA(image.Rect(0, 0, r.Dx(), r.Dy()))
+	draw.Draw(crop, crop.Bounds(), img, r.Min, draw.Src)
+	return crop, nil
+}
+
+// Thumb is a tiny gray copy of the screen, to tell whether a step changed
+// anything. It notices a menu, a selected row or a few typed words, which the
+// 64-bit signature is too coarse for.
+type Thumb [thumbW * thumbH]uint8
+
+const thumbW, thumbH = 96, 54
+
+// NewThumb makes a Thumb.
+func NewThumb(img image.Image) *Thumb {
+	if img == nil || img.Bounds().Empty() {
+		return nil
+	}
+	small := resize(img, thumbW, thumbH)
+	t := new(Thumb)
+	for i := range t {
+		p := small.Pix[i*4:]
+		t[i] = uint8((299*uint32(p[0]) + 587*uint32(p[1]) + 114*uint32(p[2])) / 1000)
+	}
+	return t
+}
+
+// Same reports whether two screens look alike. A clock that moves on or a
+// blinking text cursor does not count as a change.
+func (t *Thumb) Same(o *Thumb) bool {
+	if t == nil || o == nil {
+		return false
+	}
+	changed := 0
+	for i := range t {
+		if d := int(t[i]) - int(o[i]); d > 6 || d < -6 {
+			if changed++; changed > 4 {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 func clamp(v, minV, maxV int) int {

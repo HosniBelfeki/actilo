@@ -117,7 +117,7 @@ export class Engine {
         }
         const res = await fetch(path, init);
         if (!res.ok)
-            throw new Error(`${path}: HTTP ${res.status}`);
+            throw new ApiError(path, res.status, await errorText(res));
         const text = await res.text();
         return (text ? JSON.parse(text) : undefined);
     }
@@ -128,6 +128,25 @@ export class Engine {
     setMode(mode) { return this.send({ type: "prefs", mode }); }
     setSpeed(speed) { return this.send({ type: "prefs", speed }); }
     runRoutine(name) { return this.send({ type: "routine_run", name }); }
+}
+/** A refused request. detail is the engine's own sentence for the user, if any. */
+export class ApiError extends Error {
+    status;
+    detail;
+    constructor(path, status, detail) {
+        super(`${path}: HTTP ${status}`);
+        this.status = status;
+        this.detail = detail;
+    }
+}
+async function errorText(res) {
+    try {
+        const body = JSON.parse(await res.text());
+        return typeof body.error === "string" ? body.error : "";
+    }
+    catch {
+        return "";
+    }
 }
 /** Normalizes legacy mode names ("act") to the current ones. */
 export function normalizeMode(m) {

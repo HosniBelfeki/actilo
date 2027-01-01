@@ -17,7 +17,7 @@ export interface LocalVoice {
 
 export interface SpeechStatus {
   tts: { configured: boolean; ready: boolean; reason?: string; voice?: string };
-  stt: { configured: boolean };
+  stt: { configured: boolean; by?: string };
   live?: { available: boolean; reason?: string; model?: string };
   local?: LocalVoice;
 }

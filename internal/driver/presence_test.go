@@ -230,3 +230,10 @@ func TestBadgeStaysClearOfSmallWindows(t *testing.T) {
 		t.Errorf("badge at %v leaves the screen", at)
 	}
 }
+
+func TestBadgeSaysWhoseTurnItIs(t *testing.T) {
+	runs := badgeRuns(PresenceView{Agent: "Claude Code", State: PresenceWaiting})
+	if runs[0].text != "Your turn. Claude Code goes on when you stop" || runs[len(runs)-1].text != "to stop" {
+		t.Fatalf("%+v", runs)
+	}
+}

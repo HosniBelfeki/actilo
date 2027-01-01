@@ -23,6 +23,7 @@ import (
 	"github.com/HosniBelfeki/actilo/internal/provider"
 	"github.com/HosniBelfeki/actilo/internal/screen"
 	"github.com/HosniBelfeki/actilo/internal/speech"
+	"github.com/HosniBelfeki/actilo/internal/update"
 	"github.com/HosniBelfeki/actilo/pkg/config"
 	"github.com/HosniBelfeki/actilo/pkg/protocol"
 	"github.com/gorilla/websocket"
@@ -49,6 +50,7 @@ type Server struct {
 	runBusy bool
 	live    bool // a live conversation is open
 	liveSet live.Settings
+	updates *update.Checker // nil: never asks
 	// overlaySig is the last annotation set sent to clients without frames
 	// (the desktop Lens), so it is only re-sent when it changes.
 	overlaySig string
@@ -134,6 +136,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/providers", s.handleProviders)
 	mux.HandleFunc("/api/models", s.handleModels)
 	mux.HandleFunc("/api/model", s.handleSetModel)
+	mux.HandleFunc("/api/key", s.handleKey)
+	mux.HandleFunc("/api/update", s.handleUpdate)
 	mux.HandleFunc("/api/live", s.handleLive)
 	mux.HandleFunc("/ws", s.handleWS)
 	return s.guard(mux)
@@ -249,6 +253,18 @@ func (s *Server) handleVoice(w http.ResponseWriter, r *http.Request) {
 	}
 	if s.speech.STTConfigured() {
 		s.voiceAsText(w, r, wav)
+		return
+	}
+	s.mu.Lock()
+	planner := s.cfg.Provider
+	s.mu.Unlock()
+	// These models take no sound: say so instead of running an empty task.
+	switch planner {
+	case config.ProviderAnthropic:
+		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "Claude cannot hear. Add a key from OpenAI, Google Gemini, OpenRouter or Vercel in the model menu, then come back to Claude."})
+		return
+	case config.ProviderOllama:
+		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "Ollama cannot hear. Set ACTILO_STT_URL to a speech-to-text server, or pick another provider."})
 		return
 	}
 

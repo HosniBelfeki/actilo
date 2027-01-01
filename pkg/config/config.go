@@ -60,8 +60,11 @@ type Config struct {
 	ConfirmTimeout     time.Duration `json:"confirm_timeout"`
 	ConfirmAllActions  bool          `json:"confirm_all_actions"`
 	TrustDesktop       bool          `json:"trust_desktop"` // Linux: allow clicks on controls that could not be read; only for a sandbox
+	Commands           bool          `json:"commands"`      // let the agent propose command lines and files; each one needs approval
 	MouseTakeoverPx    int           `json:"mouse_takeover_px"`
-	Presence           bool          `json:"presence"` // show who controls the screen while an MCP client does
+	Presence           bool          `json:"presence"`      // show who controls the screen while an MCP client does
+	AgentBrowser       bool          `json:"agent_browser"` // an MCP client gets a browser profile of its own
+	ShareDesktop       bool          `json:"share_desktop"` // an MCP client works in its own window, and the user goes on in others (Windows)
 	TraceDir           string        `json:"trace_dir"`
 	RedactPasswords    bool          `json:"redact_passwords"`
 	VoiceReplies       bool          `json:"voice_replies"`
@@ -132,23 +135,26 @@ func ListensBeyondLoopback(addr string) bool {
 func Default() Config {
 	return Config{
 		Provider:           ProviderMock,
-		Model:              "gpt-5.4",
+		Model:              "gpt-6.2-sol",
 		BaseURL:            "https://api.openai.com/v1",
 		Driver:             DriverAuto,
 		Display:            ":99",
 		ListenAddr:         DefaultListenAddr,
-		MaxSteps:           40,
+		MaxSteps:           60,
 		KeepScreenshots:    2,
-		JPEGQuality:        68,
-		CaptureMaxWidth:    1024,
+		JPEGQuality:        75,
+		CaptureMaxWidth:    1280,
 		GridOverlay:        true,
 		SettlePollInterval: 65 * time.Millisecond,
 		SettleQuietWindow:  160 * time.Millisecond,
 		SettleTimeout:      900 * time.Millisecond,
 		ConfirmTimeout:     30 * time.Second,
 		ConfirmAllActions:  false,
+		Commands:           true,
 		MouseTakeoverPx:    40,
 		Presence:           true,
+		ShareDesktop:       true,
+		AgentBrowser:       true,
 		TraceDir:           "",
 		RedactPasswords:    true,
 		VoiceReplies:       false,
@@ -160,7 +166,7 @@ func Default() Config {
 		TTSVoice:           "default",
 		STTModel:           "whisper-1",
 		LiveModel:          "google/gemini-live-1",
-		RunTimeout:         5 * time.Minute,
+		RunTimeout:         15 * time.Minute,
 		StreamIdleTimeout:  45 * time.Second,
 	}
 }
@@ -245,19 +251,19 @@ func KeyFor(p ProviderKind) string { return keyForProvider(p) }
 func ProviderDefaults(p ProviderKind) (baseURL, model string) {
 	switch p {
 	case ProviderVercel:
-		return "https://ai-gateway.vercel.sh/v1", "anthropic/claude-sonnet-4"
+		return "https://ai-gateway.vercel.sh/v1", "anthropic/claude-sonnet-5.6"
 	case ProviderOpenRouter:
-		return "https://openrouter.ai/api/v1", "anthropic/claude-sonnet-4"
+		return "https://openrouter.ai/api/v1", "anthropic/claude-sonnet-5.6"
 	case ProviderOllama:
 		return "http://127.0.0.1:11434/v1", "qwen2.5vl:7b"
 	case ProviderGemini:
-		return "https://generativelanguage.googleapis.com", "gemini-2.5-flash"
+		return "https://generativelanguage.googleapis.com", "gemini-3.8-flash"
 	case ProviderGeminiLive:
-		return "https://generativelanguage.googleapis.com", "gemini-2.5-flash-native-audio-preview-12-2025"
+		return "https://generativelanguage.googleapis.com", "gemini-live-1"
 	case ProviderAnthropic:
-		return "https://api.anthropic.com", "claude-sonnet-4-20250514"
+		return "https://api.anthropic.com", "claude-sonnet-5-6"
 	case ProviderOpenAI:
-		return "https://api.openai.com/v1", "gpt-5.4"
+		return "https://api.openai.com/v1", "gpt-6.2-sol"
 	default:
 		return "", ""
 	}
@@ -267,7 +273,16 @@ func ProviderDefaults(p ProviderKind) (baseURL, model string) {
 // generic ACTILO_API_KEY and the provider's own variables are read, so a key
 // for one vendor is never sent to another vendor.
 func keyForProvider(p ProviderKind) string {
-	names := []string{"ACTILO_API_KEY"}
+	if v := strings.TrimSpace(os.Getenv("ACTILO_API_KEY")); v != "" {
+		return v
+	}
+	return OwnKey(p)
+}
+
+// OwnKey returns the key set in the provider's own variables. Unlike KeyFor it
+// ignores ACTILO_API_KEY, which can belong to any vendor.
+func OwnKey(p ProviderKind) string {
+	var names []string
 	switch p {
 	case ProviderVercel:
 		names = append(names, "AI_GATEWAY_API_KEY", "VERCEL_AI_GATEWAY_API_KEY")
@@ -423,6 +438,9 @@ func applyEnv(cfg *Config) {
 	if v := strings.TrimSpace(os.Getenv("ACTILO_API_TOKEN")); v != "" {
 		cfg.APIToken = v
 	}
+	cfg.AgentBrowser = parseBool(os.Getenv("ACTILO_AGENT_BROWSER"), cfg.AgentBrowser)
+	cfg.ShareDesktop = parseBool(os.Getenv("ACTILO_SHARE_DESKTOP"), cfg.ShareDesktop)
+	cfg.Commands = parseBool(os.Getenv("ACTILO_COMMANDS"), cfg.Commands)
 	if v := strings.TrimSpace(os.Getenv("ACTILO_ALLOWED_ORIGINS")); v != "" {
 		cfg.AllowedOrigins = nil
 		for _, o := range strings.Split(v, ",") {
@@ -449,48 +467,31 @@ func applyEnv(cfg *Config) {
 	}
 }
 
+// applyProviderDefaults fills in the endpoint and model of the provider. A
+// value the user chose, in the config file or with a flag, is kept: only an
+// empty one or another provider's default is replaced.
 func applyProviderDefaults(cfg *Config) {
-	switch cfg.Provider {
-	case ProviderVercel:
-		if os.Getenv("ACTILO_BASE_URL") == "" {
-			cfg.BaseURL = "https://ai-gateway.vercel.sh/v1"
-		}
-		if os.Getenv("ACTILO_MODEL") == "" && (cfg.Model == "" || cfg.Model == "gpt-5.4") {
-			cfg.Model = "anthropic/claude-sonnet-4"
-		}
-	case ProviderOpenRouter:
-		if os.Getenv("ACTILO_BASE_URL") == "" {
-			cfg.BaseURL = "https://openrouter.ai/api/v1"
-		}
-		if os.Getenv("ACTILO_MODEL") == "" {
-			cfg.Model = "anthropic/claude-sonnet-4"
-		}
-	case ProviderOllama:
-		if os.Getenv("ACTILO_BASE_URL") == "" {
-			cfg.BaseURL = "http://127.0.0.1:11434/v1"
-		}
-		if os.Getenv("ACTILO_MODEL") == "" {
-			cfg.Model = "qwen2.5vl:7b"
-		}
-	case ProviderGemini, ProviderGeminiLive:
-		if os.Getenv("ACTILO_BASE_URL") == "" {
-			cfg.BaseURL = "https://generativelanguage.googleapis.com"
-		}
-		if os.Getenv("ACTILO_MODEL") == "" {
-			if cfg.Provider == ProviderGeminiLive {
-				cfg.Model = "gemini-2.5-flash-native-audio-preview-12-2025"
-			} else {
-				cfg.Model = "gemini-2.5-flash"
-			}
-		}
-	case ProviderAnthropic:
-		if os.Getenv("ACTILO_BASE_URL") == "" {
-			cfg.BaseURL = "https://api.anthropic.com"
-		}
-		if os.Getenv("ACTILO_MODEL") == "" {
-			cfg.Model = "claude-sonnet-4-20250514"
-		}
+	baseURL, model := ProviderDefaults(cfg.Provider)
+	if baseURL == "" {
+		return
 	}
+	base, mod := stockDefaults()
+	if os.Getenv("ACTILO_BASE_URL") == "" && (cfg.BaseURL == "" || base[cfg.BaseURL]) {
+		cfg.BaseURL = baseURL
+	}
+	if os.Getenv("ACTILO_MODEL") == "" && (cfg.Model == "" || mod[cfg.Model]) {
+		cfg.Model = model
+	}
+}
+
+// stockDefaults lists the endpoints and models that Actilo picks by itself.
+func stockDefaults() (baseURLs, models map[string]bool) {
+	baseURLs, models = map[string]bool{}, map[string]bool{}
+	for _, p := range []ProviderKind{ProviderOpenAI, ProviderAnthropic, ProviderGemini, ProviderGeminiLive, ProviderOpenRouter, ProviderVercel, ProviderOllama} {
+		b, m := ProviderDefaults(p)
+		baseURLs[b], models[m] = true, true
+	}
+	return baseURLs, models
 }
 
 func parseBool(s string, fallback bool) bool {
@@ -508,9 +509,10 @@ func parseBool(s string, fallback bool) bool {
 func UserEnvPath() string { return filepath.Join(DataDir(), ".env") }
 
 // userEnvTemplate is written on first launch so people know where their key goes.
-const userEnvTemplate = `# Actilo settings. Uncomment the line for your model provider, paste your key,
-# save this file, then quit and reopen Actilo. Keys stay on this computer and
-# are only sent to the provider they belong to.
+const userEnvTemplate = `# Actilo settings. The easy way to add a key is the model button in the pill.
+# Or uncomment the line for your model provider here, paste your key, save this
+# file, then quit and reopen Actilo. Keys stay on this computer and are only
+# sent to the provider they belong to.
 #
 # OPENAI_API_KEY=
 # ANTHROPIC_API_KEY=
@@ -529,8 +531,8 @@ const userEnvTemplate = `# Actilo settings. Uncomment the line for your model pr
 # ACTILO_TTS_VOICE=default
 #
 # Optional: speech-to-text for the microphone, from any server with an
-# OpenAI-compatible /audio/transcriptions. Without it, your voice goes to the
-# model above, which must accept audio (Gemini does).
+# OpenAI-compatible /audio/transcriptions. Without it, the provider of your
+# model does it: OpenAI, Google Gemini, OpenRouter or Vercel.
 # ACTILO_STT_URL=
 # ACTILO_STT_MODEL=whisper-1
 # ACTILO_STT_API_KEY=

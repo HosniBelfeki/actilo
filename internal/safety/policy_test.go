@@ -217,3 +217,46 @@ func TestTypingAShellNeedsConfirm(t *testing.T) {
 		}
 	}
 }
+
+func TestCommandsAndFilesAlwaysAsk(t *testing.T) {
+	t.Setenv("ACTILO_HOME", t.TempDir())
+	p := DefaultPolicy(false)
+	for line, rule := range map[string]string{
+		"run echo hello":             "run_command",
+		"run rm -rf /tmp/x":          "run_command",
+		"read notes.txt":             "read_file",
+		"write new-notes.txt | text": "write_file",
+	} {
+		cmd, err := dsl.ParseLine(line)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if d := p.Evaluate(cmd, nil); !d.NeedsConfirm || d.Allowed || d.Blocked || d.RuleID != rule {
+			t.Errorf("%s: %+v", line, d)
+		}
+	}
+	for line, rule := range map[string]string{
+		"read ~/.ssh/id_rsa":        "private_file",
+		"write ~/.actilo/.env | X=": "private_file",
+		"run echo \u202etxt.exe":    "unreadable_command",
+	} {
+		cmd, err := dsl.ParseLine(line)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if d := p.Evaluate(cmd, nil); !d.Blocked || d.RuleID != rule {
+			t.Errorf("%s: %+v", line, d)
+		}
+	}
+	for _, line := range []string{"run Get-Content ~/.actilo/.env", "run type server.pem", "run Remove-Item docs -Recurse"} {
+		cmd, _ := dsl.ParseLine(line)
+		if d := p.Evaluate(cmd, nil); !strings.HasPrefix(d.Reason, "Careful") {
+			t.Errorf("%s: no warning, %q", line, d.Reason)
+		}
+	}
+	p.NoCommands = true
+	cmd, _ := dsl.ParseLine("run echo hello")
+	if d := p.Evaluate(cmd, nil); !d.Blocked {
+		t.Errorf("turned off, but %+v", d)
+	}
+}

@@ -2,6 +2,7 @@ package dsl
 
 import (
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -95,5 +96,52 @@ func TestParseLineUnwrapsDeepSeekToolMarkup(t *testing.T) {
 	cmd, err = ParseLine(`type use <b>bold</b> here`)
 	if err != nil || cmd.Kind != CmdType || cmd.Text != "use <b>bold</b> here" {
 		t.Fatalf("plain type: %+v %v", cmd, err)
+	}
+}
+
+func TestZoomAskAndFileCommands(t *testing.T) {
+	for line, check := range map[string]func(Command) bool{
+		"zoom 100,200 400,300":       func(c Command) bool { return c.X == 100 && c.Y == 200 && c.X2 == 400 && c.Y2 == 300 },
+		"zoom (100, 200) (400, 300)": func(c Command) bool { return c.X == 100 && c.Y2 == 300 },
+		"ask Which file (the new one, or the old one)? | New | Old": func(c Command) bool {
+			return c.Text == "Which file (the new one, or the old one)?" && len(c.Options) == 2 && c.Options[1] == "Old"
+		},
+		"ask What is the title?": func(c Command) bool { return c.Text == "What is the title?" && c.Options == nil },
+		// What the user approves must be what runs, character by character.
+		"run Get-ChildItem (Join-Path $HOME 'a, b') | Select Name": func(c Command) bool {
+			return c.Text == "Get-ChildItem (Join-Path $HOME 'a, b') | Select Name" && c.Raw == "run "+c.Text
+		},
+		"run echo `date`":              func(c Command) bool { return c.Text == "echo `date`" },
+		"`run ls -la`":                 func(c Command) bool { return c.Text == "ls -la" },
+		`read "C:\My files\a (1).txt"`: func(c Command) bool { return c.Path == `C:\My files\a (1).txt` },
+		`write notes.txt | one\ntwo | three \\n`: func(c Command) bool {
+			return c.Path == "notes.txt" && c.Text == "one\ntwo | three \\n"
+		},
+		"write empty.txt |": func(c Command) bool { return c.Path == "empty.txt" && c.Text == "" },
+	} {
+		c, err := ParseLine(line)
+		if err != nil || !check(c) {
+			t.Errorf("%s: %+v %v", line, c, err)
+		}
+	}
+	for _, bad := range []string{"zoom 100,200", "zoom 1,2 3000,4", "ask", "ask | Yes", "run", "read", "write a.txt", "write | text"} {
+		if c, err := ParseLine(bad); err == nil {
+			t.Errorf("%q was accepted: %+v", bad, c)
+		}
+	}
+}
+
+func TestDragThroughManyPoints(t *testing.T) {
+	c, err := ParseLine("drag 100,100 200,150 (300, 100) 400,50")
+	if err != nil || c.X2 != 200 || len(c.More) != 2 || c.More[1] != [2]int{400, 50} {
+		t.Fatalf("%+v %v", c, err)
+	}
+	if c, err := ParseLine("drag 1,1 2,2"); err != nil || c.More != nil {
+		t.Fatalf("%+v %v", c, err)
+	}
+	for _, bad := range []string{"drag 1,1 2,2 right", "drag 1,1 2,2 3,3000", "drag" + strings.Repeat(" 5,5", maxStroke+1)} {
+		if _, err := ParseLine(bad); err == nil {
+			t.Errorf("%.30q was accepted", bad)
+		}
 	}
 }

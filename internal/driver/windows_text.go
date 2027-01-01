@@ -5,8 +5,10 @@ package driver
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
+	"unicode/utf16"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -82,6 +84,7 @@ func sendUnicodeKeys(units []uint16) {
 			winKbdInput{Type: inputKeyboard, Ki: keybdInput{WScan: u, DwFlags: keyEventUnicode | keyEventKeyUp}})
 	}
 	procSendInput.Call(uintptr(len(in)), uintptr(unsafe.Pointer(&in[0])), unsafe.Sizeof(in[0]))
+	noteOwnInput()
 }
 
 // TypeText types any UTF-8 text into the focused app. It stops when ctx is
@@ -90,19 +93,73 @@ func (w *WindowsDriver) TypeText(ctx context.Context, text string) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	if !w.share.on.Load() {
+		_, err := w.typeHere(ctx, text, func() bool { return false })
+		return err
+	}
+	text = strings.ReplaceAll(text, "\r\n", "\n")
+	// The person may start typing in the middle of a long text, or a window may
+	// come to the front by itself. Nothing more is sent then, and the rest
+	// follows in the next pause.
+	breaks := 0
+	for rest := []rune(text); len(rest) > 0; {
+		sent := 0
+		err := w.withFocus(ctx, func() (err error) {
+			sent, err = w.typeHere(ctx, string(rest), func() bool {
+				own, _ := w.ownWindow()
+				return userElsewhere(own) || !w.holdsKeys() && userKeyDown()
+			})
+			return err
+		})
+		if !errors.Is(err, errInterrupted) {
+			return err
+		}
+		rest = rest[sent:]
+		if breaks++; breaks > 20 {
+			return fmt.Errorf("%w. Still missing at the end: %q", ErrUserBusy, string(rest))
+		}
+		if own, _ := w.ownWindow(); own != 0 {
+			w.giveBack(own)
+		}
+	}
+	return nil
+}
+
+func (w *WindowsDriver) holdsKeys() bool {
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+	return len(w.heldKeys) > 0
+}
+
+var errInterrupted = errors.New("the user started typing")
+
+// typeHere types into the window in front and returns how many characters went
+// out. yield is asked before every piece, and ends the typing with
+// errInterrupted when it returns true.
+func (w *WindowsDriver) typeHere(ctx context.Context, text string, yield func() bool) (sent int, err error) {
 	ensureForeignFocus()
 	if editor := focusedNotepadEditor(); editor != 0 {
 		// Keep a Windows line break from being split into two.
 		text = strings.ReplaceAll(text, "\r\n", "\n")
-		return typeText(ctx, text, notepadPiece, notepadPause, func(units []uint16) error {
+		err = typeText(ctx, text, notepadPiece, notepadPause, func(units []uint16) error {
+			if yield() {
+				return errInterrupted
+			}
 			if !insertText(editor, units) {
 				return errNotepadBusy
 			}
+			sent += len(utf16.Decode(units))
 			return nil
 		})
+		return sent, err
 	}
-	return typeText(ctx, text, 1, keyTypePause, func(units []uint16) error {
+	err = typeText(ctx, text, 1, keyTypePause, func(units []uint16) error {
+		if yield() {
+			return errInterrupted
+		}
 		sendUnicodeKeys(units)
+		sent++
 		return nil
 	})
+	return sent, err
 }

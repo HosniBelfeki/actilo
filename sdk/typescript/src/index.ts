@@ -55,7 +55,9 @@ export class Actilo {
   readonly #listeners = new Map<string, Set<Listener<any>>>();
 
   constructor(options: ActiloOptions = {}) {
-    this.baseUrl = (options.baseUrl ?? "http://127.0.0.1:8080").replace(/\/+$/, "");
+    let base = options.baseUrl ?? "http://127.0.0.1:8080";
+    while (base.endsWith("/")) base = base.slice(0, -1);
+    this.baseUrl = base;
     this.#token = options.token ?? "";
     this.#frames = options.frames ?? false;
     const f = options.fetch ?? globalThis.fetch;
@@ -188,16 +190,21 @@ export class Actilo {
   }
 
   /** Run a goal and resolve with the final event (done, stopped or error).
-   *  Confirmation requests are passed to onConfirm; without it they are denied. */
+   *  Confirmation requests are passed to onConfirm; without it they are denied.
+   *  Questions are passed to onQuestion, which returns the answer. */
   async runAndWait(
     goal: string,
-    opts: { timeoutMs?: number; onConfirm?: (ev: AgentEvent) => boolean | Promise<boolean> } = {},
+    opts: {
+      timeoutMs?: number;
+      onConfirm?: (ev: AgentEvent) => boolean | Promise<boolean>;
+      onQuestion?: (ev: AgentEvent) => string | Promise<string>;
+    } = {},
   ): Promise<AgentEvent> {
     await this.connect();
     return new Promise<AgentEvent>((resolve, reject) => {
       const offs: Array<() => void> = [];
       const finish = (fn: () => void) => { offs.forEach((o) => o()); clearTimeout(timer); fn(); };
-      const timer = setTimeout(() => finish(() => reject(new Error("Actilo: timed out waiting for the run to finish"))), opts.timeoutMs ?? 5 * 60_000);
+      const timer = setTimeout(() => finish(() => reject(new Error("Actilo: timed out waiting for the run to finish"))), opts.timeoutMs ?? 15 * 60_000);
       offs.push(this.on("done", (ev) => finish(() => resolve(ev))));
       offs.push(this.on("state", (ev) => {
         if (ev.state && ev.state !== "completed" && TERMINAL.has(ev.state)) finish(() => resolve(ev));
@@ -207,9 +214,16 @@ export class Actilo {
         try { allow = opts.onConfirm ? await opts.onConfirm(ev) : false; } catch { allow = false; }
         if (ev.confirm_id) await this.confirm(ev.confirm_id, allow).catch(() => undefined);
       }));
+      offs.push(this.on("question", async (ev) => {
+        let answer = "";
+        try { answer = opts.onQuestion ? await opts.onQuestion(ev) : ""; } catch { answer = ""; }
+        await this.steer(answer || NO_ANSWER).catch(() => undefined);
+      }));
       this.run(goal).catch((err) => finish(() => reject(err)));
     });
   }
 }
+
+const NO_ANSWER = "Nobody can answer here. Take the choice that can be undone, or stop and say what has to be decided.";
 
 export default Actilo;

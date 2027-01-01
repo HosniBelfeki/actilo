@@ -2,6 +2,46 @@
 
 All notable changes to Actilo. The project follows [Semantic Versioning](https://semver.org/): until 1.0.0, minor versions may change the protocol and the settings.
 
+## 0.5.0 (1 January 2027)
+
+### Security
+- On Windows, Actilo reads the names of controls in every language. Before, letters such as é, and all of Arabic or Cyrillic, arrived as question marks. A risky button with such a name, for example "حذف" (delete), could then be clicked without your approval.
+
+### Fixed
+- The dashboard no longer shows itself inside itself when it is the window in front. Its examples fit a real desktop.
+- Actilo works again with a new key. The models it picked by default for Anthropic, OpenRouter and Vercel had been retired, and OpenAI's current models refused the settings it sent, so the first task ended with an error. The defaults are now GPT-6.2 Sol, Claude Sonnet 5.6 and Gemini 3.8 Flash. When a service refuses a setting, Actilo leaves it out and tries again.
+- `--model` and the model in the config file are kept for every provider. Before, some providers replaced them with their default.
+- A short break of the internet connection no longer ends a task. Actilo notices a dead connection in about 10 seconds, connects again and goes on. Before, it waited about 20 seconds and stopped with a TCP error.
+- When a model service refuses a request, Actilo says why in plain words and what to do: no credit left, a wrong key, or a model that is not offered. Before, it showed the raw answer.
+- On Windows, Shift with an arrow, Home or End selects text. Before, Shift had no effect.
+- A reply that the model service cuts off no longer runs its last, half-written command.
+- Some models, such as GPT-6 Luna, sent a sentence and a command without a line break, and the command was lost. It runs now.
+- After you approve a step with the mouse, Actilo goes on. It could take that move for you taking control.
+
+### Added
+- Add your model key in the pill. It asks on the first start, checks the key and is ready at once, with no file to edit and no restart.
+- The microphone works with the key you have for OpenAI, Google Gemini, OpenRouter or Vercel. With Claude, it uses another provider that you added a key for. With a model on your own computer or server, your voice is not sent elsewhere.
+- `actilo connect claude-code` adds Actilo to a coding agent as an MCP server. It also knows Codex, Claude Desktop, Cursor, Windsurf and Google Antigravity. `--remove` takes it out.
+- Install with one line on Windows, macOS and Linux. The script checks the SHA-256 of the installer first.
+- The **More** menu says when a new version is out. Actilo asks GitHub once a day and installs nothing by itself. Turn it off with `ACTILO_UPDATE_CHECK=off`.
+- Actilo zooms into small text and icons. MCP clients can do the same with `zoom` in `desktop_snapshot`, and get that part without loss, to check a design.
+- Actilo asks you when only you can decide, with answers to click. You can also type or say the answer.
+- `drag` can go through many points in one stroke, to draw a curve or sign a form. On macOS and Linux it is drawn in separate straight parts.
+- When a step does nothing, Actilo is told so and tries another way. It also notices when it goes back and forth. It stops after five tries.
+- Actilo can propose a command line, or read and write a text file. You see all of it, and nothing happens before you allow it. Files that hold passwords or keys are refused. Turn it off with `ACTILO_COMMANDS=off`.
+- On Windows, an MCP client works side by side with you. It has a window of its own and goes on while you use another one, also when its window is covered or minimized. It presses buttons without your mouse, waits for a pause to type, and gives back your window and your mouse. Click or type in its window, for example to sign in, and it goes on 5 seconds after you stop. Steps sent together take the focus once, so ten of them take seconds. When an app freezes, the agent is told so instead of waiting for it. `desktop_windows` lets it pick a window.
+- Web pages of an MCP client open in a browser of its own, without your accounts. `ACTILO_AGENT_BROWSER=false` uses yours.
+- The SDKs for TypeScript and Python can answer the questions of the agent, with `onQuestion` and `on_question`. This is version 0.2.0 of both.
+
+### Changed
+- Screenshots for MCP clients show the screen as it is, without the thin lines of the grid. `grid` in `desktop_snapshot` draws them.
+- On Windows, moving the mouse no longer stops an MCP client. Esc twice does. `ACTILO_SHARE_DESKTOP=false` brings back the old way.
+- The waves of light stay with the window of the agent: they go behind another window with it, and hide when it is minimized. Before, they stayed on the screen by themselves.
+- Screenshots are 1280 pixels wide and scaled better, so small text stays readable. They cost more tokens than before.
+- Long tasks cost less: older steps no longer carry the list of every control that was on the screen.
+- A task can take 60 steps and 15 minutes, before 40 and 5. The clock stands still while Actilo waits for you.
+- Behind an MCP client, a step that needs approval is refused at once. Before, it waited 30 seconds for nobody.
+
 ## 0.4.0 (1 January 2027)
 
 ### Security

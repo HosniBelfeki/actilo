@@ -149,6 +149,16 @@ func Describe(cmd dsl.Command, label ElementLabel, preview bool) string {
 		}
 	case dsl.CmdSay:
 		out = cmd.Text
+	case dsl.CmdZoom:
+		out = "Looking closer"
+	case dsl.CmdAsk:
+		out = "Question: " + cmd.Text
+	case dsl.CmdRun:
+		out = verb("Running a command", "Would run a command")
+	case dsl.CmdRead:
+		out = verb("Reading a file", "Would read a file")
+	case dsl.CmdWrite:
+		out = verb("Writing a file", "Would write a file")
 	default:
 		out = string(cmd.Kind)
 	}

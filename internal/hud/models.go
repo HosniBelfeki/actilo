@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/HosniBelfeki/actilo/internal/catalog"
+	"github.com/HosniBelfeki/actilo/internal/live"
 	"github.com/HosniBelfeki/actilo/internal/provider"
 	"github.com/HosniBelfeki/actilo/pkg/config"
 )
@@ -51,6 +52,7 @@ type providerInfo struct {
 	NeedsKey     bool   `json:"needs_key"`
 	Local        bool   `json:"local"`
 	KeyEnv       string `json:"key_env,omitempty"`
+	KeyURL       string `json:"key_url,omitempty"` // where to create a key
 	DefaultModel string `json:"default_model,omitempty"`
 }
 
@@ -73,7 +75,7 @@ func (s *Server) handleProviders(w http.ResponseWriter, _ *http.Request) {
 	s.mu.Unlock()
 	var list []providerInfo
 	for _, p := range catalog.Providers() {
-		info := providerInfo{ID: p.ID, Name: p.Name, NeedsKey: p.NeedsKey, Local: p.Local, DefaultModel: p.DefaultModel}
+		info := providerInfo{ID: p.ID, KeyURL: p.KeyURL, Name: p.Name, NeedsKey: p.NeedsKey, Local: p.Local, DefaultModel: p.DefaultModel}
 		info.Ready = !p.NeedsKey || config.HasKey(config.ProviderKind(p.ID))
 		if len(p.KeyEnv) > 1 {
 			info.KeyEnv = p.KeyEnv[1]
@@ -137,7 +139,9 @@ func (s *Server) SwitchModel(providerID, model string) (config.Config, error) {
 	s.engine.SetBrain(brain)
 	s.mu.Lock()
 	s.cfg.Provider, s.cfg.Model, s.cfg.BaseURL, s.cfg.APIKey = next.Provider, next.Model, next.BaseURL, next.APIKey
+	s.liveSet = live.FromConfig(s.cfg) // a key added in the pill counts too
 	s.mu.Unlock()
+	s.speech.UseModel(next)
 	if ChoicePath != "" {
 		saveModelChoice(ChoicePath, ModelChoice{Provider: string(next.Provider), Model: next.Model})
 	}
@@ -167,7 +171,5 @@ func (s *Server) handleSetModel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"provider": string(next.Provider), "model": next.Model})
-	s.broadcastJSON(map[string]any{"type": "agent_event", "event": map[string]any{
-		"type": "model", "message": next.Model, "meta": map[string]any{"provider": string(next.Provider)},
-	}})
+	s.announceModel(next)
 }

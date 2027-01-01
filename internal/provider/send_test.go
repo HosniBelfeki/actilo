@@ -60,7 +60,7 @@ func TestSendTriesAgainWhenTheServiceIsBusy(t *testing.T) {
 			if (err == nil) != tc.ok || calls != tc.calls {
 				t.Errorf("%d calls, error = %v; want %d calls, ok = %v", calls, err, tc.calls, tc.ok)
 			}
-			if err != nil && !strings.Contains(err.Error(), "not now") {
+			if err != nil && tc.status != http.StatusUnauthorized && !strings.Contains(err.Error(), "not now") {
 				t.Errorf("the reason of the service is lost: %v", err)
 			}
 		})

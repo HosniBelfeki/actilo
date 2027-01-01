@@ -232,23 +232,69 @@ if ($("film")) {
   film.addEventListener("play", () => { film.controls = true; button.hidden = true; $("sample")?.pause(); });
 }
 
-/* ------------------------------------------------------------ the MCP demo
+/* ------------------------------------------------------------ the recorded demos
 
-   Plays by itself while it is on the screen, unless the visitor paused it or
-   asked their system for less motion. */
+   One at a time, chosen with the tabs. The steps beside the video light up when
+   they happen in it (data-at, in seconds). Without this script they are all
+   listed with the browser's own controls. */
 
-if ($("loop")) {
-  const loop = $("loop"), toggle = $("loop-toggle");
-  let wanted = !calm.matches, visible = false;
-  const apply = () => {
-    if (wanted && visible) loop.play().catch(() => { wanted = false; apply(); });
-    else loop.pause();
-    toggle.textContent = wanted ? "Pause" : "Play";
+function startDemos(takes) {
+  const tabs = [...document.querySelectorAll('.tabs [role="tab"]')];
+  const list = tabs.map((tab) => {
+    const take = document.getElementById(tab.getAttribute("aria-controls"));
+    return { tab, take, video: take.querySelector("video"), hold: take.querySelector(".hold"), marks: [...take.querySelectorAll("[data-at]")] };
+  });
+  let active = list[0], wanted = !calm.matches, visible = false;
+
+  const light = ({ video, marks }, all = false) => {
+    const now = all ? Infinity : video.currentTime;
+    const on = marks.filter((m) => Number(m.dataset.at) <= now);
+    marks.forEach((m) => {
+      m.classList.toggle("on", on.includes(m));
+      m.classList.toggle("now", !all && m === on.at(-1));
+    });
   };
-  toggle.hidden = false;
-  toggle.addEventListener("click", () => { wanted = !wanted; apply(); });
-  new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; apply(); }, { threshold: 0.3 }).observe(loop);
+  const apply = () => {
+    const { video, hold } = active;
+    if (wanted && visible) video.play().catch((err) => { if (err.name !== "AbortError") { wanted = false; apply(); } });
+    else video.pause();
+    hold.textContent = wanted ? "Pause" : "Play";
+  };
+  const choose = (next, byHand) => {
+    for (const d of list) {
+      const on = d === next;
+      d.take.hidden = !on;
+      d.tab.setAttribute("aria-selected", String(on));
+      d.tab.tabIndex = on ? 0 : -1;
+      if (!on) d.video.pause();
+    }
+    active = next;
+    if (byHand) { wanted = !calm.matches; active.video.currentTime = 0; }
+    light(active, !wanted); // at rest the poster shows the result, so all the steps are done
+    apply();
+  };
+
+  for (const d of list) {
+    d.video.controls = false;
+    d.hold.hidden = false;
+    d.hold.addEventListener("click", () => { wanted = !wanted; apply(); });
+    d.video.addEventListener("timeupdate", () => light(d));
+    d.tab.addEventListener("click", () => choose(d, true));
+    d.tab.addEventListener("keydown", (e) => {
+      const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+      if (!step) return;
+      e.preventDefault();
+      const next = list[(list.indexOf(d) + step + list.length) % list.length];
+      choose(next, true);
+      next.tab.focus();
+    });
+  }
+  document.querySelector(".tabs").hidden = false;
+  takes.classList.add("ready");
+  choose(active, false);
+  new IntersectionObserver((entries) => { visible = entries.at(-1).isIntersecting; apply(); }, { threshold: 0.3 }).observe(takes);
 }
+if ($("takes")) startDemos($("takes"));
 
 /* ------------------------------------------------------------ voice sample */
 
@@ -288,8 +334,5 @@ for (const radio of document.querySelectorAll('input[name="mode"]')) {
   const ua = navigator.userAgent;
   const os = /Android|iPhone|iPad|Mobile/.test(ua) ? "" : /Windows/.test(ua) ? "windows" : /Macintosh/.test(ua) ? "macos" : /Linux/.test(ua) ? "linux" : "";
   const card = os && document.querySelector(`[data-os="${os}"]`);
-  if (card) {
-    card.classList.add("mine");
-    $("get").textContent = `Download for ${card.querySelector("h3").textContent}`;
-  }
+  if (card) card.classList.add("mine");
 }

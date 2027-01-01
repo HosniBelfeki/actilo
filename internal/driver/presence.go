@@ -26,6 +26,7 @@ const (
 	PresenceBlocked PresenceState = "blocked" // a safety check refused a step
 	PresenceDryRun  PresenceState = "dry_run"
 	PresenceStopped PresenceState = "stopped"
+	PresenceWaiting PresenceState = "waiting" // the person uses the agent's window, so it waits
 )
 
 // PresenceView is one update of the presence layer.
@@ -129,11 +130,18 @@ func (v PresenceView) title() string {
 		return name + " is previewing, nothing is clicked"
 	case PresenceStopped:
 		return "You have control"
+	case PresenceWaiting:
+		return "Your turn. " + name + " goes on when you stop"
 	case PresenceBlocked:
 		return "Actilo blocked a step from " + name
 	default:
 		return name + " is using your computer"
 	}
+}
+
+// cornerBadge puts the badge out of the way, at the bottom right.
+func cornerBadge(area image.Rectangle, w, h int) image.Point {
+	return image.Pt(max(area.Min.X, area.Max.X-w), max(area.Min.Y, area.Max.Y-h))
 }
 
 // placeBadge puts a badge of w by h pixels at the bottom of the window, inside

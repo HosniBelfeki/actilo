@@ -1,13 +1,13 @@
 package provider
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
 	"strconv"
-	"strings"
 	"time"
 )
 
@@ -22,7 +22,8 @@ const (
 var retryPause = time.Second
 
 // send posts a request to a model service and returns the open response. It
-// tries again when the service says that it is busy. Nothing of the answer has
+// tries again when the service says that it is busy or when the connection
+// failed. Nothing of the answer has
 // been used at that point, so no step runs twice.
 func send(client *http.Client, name string, req *http.Request) (*http.Response, error) {
 	pause := retryPause
@@ -41,30 +42,49 @@ func send(client *http.Client, name string, req *http.Request) (*http.Response, 
 			if errors.As(err, &ue) {
 				err = ue.Err
 			}
-			return nil, fmt.Errorf("%s request: %w", name, err)
+			if !lostConnection(err) {
+				return nil, fmt.Errorf("%s did not answer: %w", serviceName(name), err)
+			}
+			if attempt == sendAttempts {
+				return nil, Unreachable{Service: serviceName(name), Cause: err}
+			}
+			client.CloseIdleConnections() // the others are likely dead too
+			if err := sleep(req.Context(), pause); err != nil {
+				return nil, err
+			}
+			pause *= 2
+			continue
 		}
 		if resp.StatusCode < 300 {
 			return resp, nil
 		}
 		text, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
 		_ = resp.Body.Close()
-		failed := fmt.Errorf("%s HTTP %d: %s", name, resp.StatusCode, strings.TrimSpace(string(text)))
+		failed := explain(serviceName(name), resp.StatusCode, string(text))
 
 		wait := pause
 		if s, err := strconv.Atoi(resp.Header.Get("Retry-After")); err == nil && s >= 0 {
 			wait = max(wait, time.Duration(s)*time.Second)
 		}
-		if !busy(resp.StatusCode) || attempt == sendAttempts || wait > maxRetryWait {
+		if !busy(resp.StatusCode) || noCreditRe.Match(text) || attempt == sendAttempts || wait > maxRetryWait {
 			return nil, failed
 		}
-		timer := time.NewTimer(wait)
-		select {
-		case <-timer.C:
-		case <-req.Context().Done():
-			timer.Stop()
-			return nil, req.Context().Err()
+		if err := sleep(req.Context(), wait); err != nil {
+			return nil, err
 		}
 		pause *= 2
+	}
+}
+
+// sleep waits, or returns early with an error when the run is stopped.
+func sleep(ctx context.Context, d time.Duration) error {
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-timer.C:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
 	}
 }
 

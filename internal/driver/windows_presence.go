@@ -48,6 +48,8 @@ type windowsPresence struct {
 	wake      chan struct{}
 
 	takeoverPx float64
+	own        func() uintptr // the agent's window on a shared desktop
+	waiting    bool           // a step waits for the person to stop
 }
 
 // news is something that sends a swell around the frame.
@@ -74,6 +76,10 @@ func (w *WindowsDriver) StartPresence(ctx context.Context, takeoverPx int) {
 	p.running = true
 	p.takeoverPx = float64(takeoverPx)
 	p.reduced = !clientAnimations()
+	if w.share.on.Load() {
+		p.takeoverPx = math.Inf(1) // the person may move the mouse
+		p.own = func() uintptr { h, _ := w.ownWindow(); return h }
+	}
 	p.mu.Unlock()
 	if w.overlay != nil {
 		w.overlay.setGuidesOnly(true)
@@ -93,7 +99,9 @@ func (w *WindowsDriver) GlideTo(ctx context.Context, px, py int) error {
 		return nil // no position to compare with; the click itself still works
 	}
 	end, limit, on := p.glideTo(start, px, py)
-	if !on {
+	if !on || w.share.on.Load() {
+		// On a shared desktop the mouse does not stop the agent, so there is
+		// nothing to watch for. The cursor catches up while the step runs.
 		return nil
 	}
 	for time.Now().Before(end) {
@@ -128,6 +136,17 @@ func (p *windowsPresence) set(v PresenceView) {
 	}
 	p.mu.Unlock()
 	p.poke()
+}
+
+// wait shows that a step waits for the person, until it is called with false.
+func (p *windowsPresence) wait(on bool) {
+	p.mu.Lock()
+	changed := p.waiting != on
+	p.waiting = on
+	p.mu.Unlock()
+	if changed {
+		p.poke()
+	}
 }
 
 // caption changes the wording only, for a task that reports its own steps.
@@ -176,6 +195,12 @@ func (p *windowsPresence) follow(px, py int) {
 	p.poke()
 }
 
+// press shows a press that the app made by itself, without the mouse.
+func (p *windowsPresence) press(px, py int) {
+	p.follow(px, py)
+	p.click()
+}
+
 func (p *windowsPresence) click() {
 	p.mu.Lock()
 	if p.running && !p.reduced {
@@ -210,6 +235,7 @@ type layer struct {
 	lastX, lastY       int
 	lastAlpha          byte
 	dirty              bool
+	above              uintptr // the window it is kept right above, 0 for the top
 }
 
 func newLayer(hInst uintptr, cls *uint16) *layer {
@@ -287,12 +313,46 @@ func (l *layer) present(x, y int, alpha float64) {
 		l.dc, uintptr(unsafe.Pointer(&src)), 0, uintptr(unsafe.Pointer(&bf)), ulwAlpha)
 	if !l.shown {
 		_, _, _ = procShowWindow.Call(l.hwnd, swShowNA)
-		// Above other always-on-top windows, without taking the focus:
-		// SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE.
-		_, _, _ = procSetWindowPos.Call(l.hwnd, ^uintptr(0), 0, 0, 0, 0, 0x0013)
 		l.shown = true
+		l.toTop()
 	}
 	l.lastX, l.lastY, l.lastAlpha, l.dirty = x, y, a, false
+}
+
+// noMove keeps the place, the size and the focus: SWP_NOSIZE | SWP_NOMOVE |
+// SWP_NOACTIVATE.
+const noMove = 0x0013
+
+// toTop puts the layer above every window, also the ones always on top.
+func (l *layer) toTop() {
+	_, _, _ = procSetWindowPos.Call(l.hwnd, ^uintptr(0), 0, 0, 0, 0, noMove)
+	l.above = 0
+}
+
+// keepAbove puts the layer right above one window, so whatever covers that
+// window covers the layer too.
+func (l *layer) keepAbove(h uintptr) {
+	if !l.shown {
+		return
+	}
+	if l.above == h {
+		// Still between the window and the next one of somebody else?
+		at := h
+		for range 12 {
+			at, _, _ = procGetWindowNext.Call(at, gwHwndPrev)
+			if at == l.hwnd {
+				return
+			}
+			if at == 0 || !isOwnWindow(at) {
+				break
+			}
+		}
+	}
+	const notTopmost = ^uintptr(1)
+	_, _, _ = procSetWindowPos.Call(l.hwnd, notTopmost, 0, 0, 0, 0, noMove)
+	prev, _, _ := procGetWindowNext.Call(h, gwHwndPrev) // the window right above h
+	_, _, _ = procSetWindowPos.Call(l.hwnd, prev, 0, 0, 0, 0, noMove)
+	l.above = h
 }
 
 func (l *layer) hide() {
@@ -427,8 +487,11 @@ func (s *scene) draw(p *windowsPresence) time.Duration {
 	now := time.Now()
 	p.mu.Lock()
 	v, shownAt, idleSince := p.view, p.shownAt, p.idleSince
+	if p.waiting && v.Active {
+		v.State, v.Caption, v.Target = PresenceWaiting, "", image.Rectangle{}
+	}
 	motion, placed, clickedAt, reduced := p.motion, p.placed, p.clickedAt, p.reduced
-	clickedX, clickedY := p.clickedX, p.clickedY
+	clickedX, clickedY, own := p.clickedX, p.clickedY, p.own
 	heard := append([]news(nil), p.news...)
 	p.mu.Unlock()
 
@@ -455,8 +518,16 @@ func (s *scene) draw(p *windowsPresence) time.Duration {
 	if placed {
 		aim = &motion
 	}
+	s.window.own = own
 	win, radius := s.window.find(v.Active, shownAt, aim, image.Rect(0, 0, sw, sh), scale)
-	s.drawFrame(v, now, shownAt, heard, win, radius, fresh, reduced, alpha)
+	at := s.window.where()
+	if at == placeHidden {
+		s.hideFrame()
+	} else {
+		s.drawFrame(v, now, shownAt, heard, win, radius, fresh, reduced, alpha)
+	}
+	// Behind another window, only the small badge stays in sight.
+	behind := at == placeBehind || at == placeHidden
 
 	badgeChanged := s.drawBadge(v, fresh)
 	if s.badge.dc != 0 && (badgeChanged || !reduced) {
@@ -468,10 +539,13 @@ func (s *scene) draw(p *windowsPresence) time.Duration {
 	if !reduced {
 		rise = 26 * scale * math.Pow(1-clamp01(now.Sub(shownAt).Seconds()/0.45), 3)
 	}
-	at := placeBadge(win, workArea(sw, sh), s.badge.w, s.badge.h, scale)
-	s.badge.present(at.X, at.Y+int(math.Round(rise)), alpha)
+	spot := placeBadge(win, workArea(sw, sh), s.badge.w, s.badge.h, scale)
+	if behind {
+		spot = cornerBadge(workArea(sw, sh), s.badge.w, s.badge.h)
+	}
+	s.badge.present(spot.X, spot.Y+int(math.Round(rise)), alpha)
 
-	if v.Active && !v.Target.Empty() {
+	if v.Active && !v.Target.Empty() && at != placeHidden {
 		m := int(math.Round(targetMargin * scale))
 		if fresh || s.targetView.Target != v.Target || s.targetView.State != v.State {
 			if s.target.resize(v.Target.Dx()+2*m, v.Target.Dy()+2*m) {
@@ -486,7 +560,7 @@ func (s *scene) draw(p *windowsPresence) time.Duration {
 	}
 
 	phase := splashPhase(now, clickedAt)
-	if phase >= 0 && v.State != PresenceStopped {
+	if phase >= 0 && v.State != PresenceStopped && at != placeHidden {
 		if n := splashBox(scale); s.splash.resize(n, n) {
 			paintSplash(&s.splash.canvas, v.State, scale, phase)
 		}
@@ -494,7 +568,7 @@ func (s *scene) draw(p *windowsPresence) time.Duration {
 	} else {
 		s.splash.hide()
 	}
-	if placed && v.State != PresenceStopped {
+	if placed && v.State != PresenceStopped && at != placeHidden {
 		x, y := motion.at(now)
 		// The tail points back to where the cursor was a moment ago.
 		bx, by := motion.at(now.Add(-45 * time.Millisecond))
@@ -515,10 +589,25 @@ func (s *scene) draw(p *windowsPresence) time.Duration {
 		s.cursor.hide()
 	}
 
+	s.stack(at)
+
 	if reduced && alpha == 1 {
 		return 100 * time.Millisecond
 	}
 	return nextRefresh
+}
+
+// stack keeps the frame and the agent's cursor with the agent's window: on top
+// while it is in front, and covered with it by another window.
+func (s *scene) stack(at place) {
+	for _, l := range append(append([]*layer(nil), s.frame...), s.target, s.splash, s.cursor) {
+		switch {
+		case at == placeBehind:
+			l.keepAbove(s.window.hwnd)
+		case l.shown && l.above != 0:
+			l.toTop()
+		}
+	}
 }
 
 // drawFrame paints the waves around the window win.
@@ -548,7 +637,7 @@ func (s *scene) drawFrame(v PresenceView, now, shownAt time.Time, heard []news, 
 	if !reduced {
 		goal := 0.5
 		switch {
-		case v.State == PresenceStopped:
+		case v.State == PresenceStopped, v.State == PresenceWaiting:
 			goal = 0.1
 		case v.Active:
 			goal = 1

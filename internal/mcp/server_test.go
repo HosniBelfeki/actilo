@@ -87,7 +87,7 @@ func TestDesktopActUsesTheFullGate(t *testing.T) {
 }
 
 func TestToolsAreDocumentedAndAnnotated(t *testing.T) {
-	readOnly := map[string]bool{"desktop_snapshot": true, "desktop_elements": true}
+	readOnly := map[string]bool{"desktop_snapshot": true, "desktop_elements": true, "desktop_windows": true}
 	destructive := map[string]bool{"desktop_act": true, "desktop_task": true}
 	for _, tool := range toolSchemas() {
 		name := tool["name"].(string)
@@ -107,6 +107,9 @@ func TestToolsAreDocumentedAndAnnotated(t *testing.T) {
 			for _, ex := range p["examples"].([]string) {
 				if name == "desktop_task" {
 					continue
+				}
+				if param == "zoom" {
+					ex = "zoom " + ex
 				}
 				if _, err := dsl.ParseBatch(ex); err != nil {
 					t.Errorf("%s: example %q does not parse: %v", name, ex, err)
@@ -207,5 +210,106 @@ func TestUnreadControlsStopClicksByPosition(t *testing.T) {
 	res, err := srv.callTool(context.Background(), "desktop_snapshot", nil)
 	if err != nil || !strings.Contains(res["content"].([]map[string]any)[0]["text"].(string), "elements_error") {
 		t.Errorf("the snapshot does not say that the controls are missing: %v", err)
+	}
+}
+
+func TestSnapshotWithZoom(t *testing.T) {
+	cfg := config.Default()
+	drv := driver.NewMockDriver()
+	srv := NewServer(cfg, drv, agent.NewEngine(cfg, drv, provider.NewMockBrain()))
+	parts := func(args map[string]any) ([]map[string]any, error) {
+		res, err := srv.callTool(context.Background(), "desktop_snapshot", args)
+		if err != nil {
+			return nil, err
+		}
+		return res["content"].([]map[string]any), nil
+	}
+	if c, err := parts(nil); err != nil || len(c) != 2 {
+		t.Fatalf("%d parts, %v", len(c), err)
+	}
+	if c, err := parts(map[string]any{"zoom": "0,0 300,200"}); err != nil || len(c) != 3 || c[2]["mimeType"] != "image/png" {
+		t.Fatalf("%d parts, %v", len(c), err)
+	}
+	clean, _ := parts(nil)
+	lined, err := parts(map[string]any{"grid": true})
+	if err != nil || clean[1]["data"] == lined[1]["data"] {
+		t.Fatalf("the grid is the same with and without: %v", err)
+	}
+	again, _ := parts(nil)
+	if again[1]["data"] != clean[1]["data"] {
+		t.Fatal("the grid stays on")
+	}
+	if _, err := parts(map[string]any{"zoom": "the top left"}); err == nil {
+		t.Fatal("a zoom that makes no sense was accepted")
+	}
+}
+
+// sharedDriver is a desktop where the agent has a window of its own.
+type sharedDriver struct {
+	*driver.MockDriver
+	shared bool
+	own    int64
+	fail   error
+
+	batches int
+}
+
+func (d *sharedDriver) ShareDesktop(string) { d.shared = true }
+func (d *sharedDriver) Batch(fn func())     { d.batches++; fn() }
+func (d *sharedDriver) Windows(context.Context) ([]driver.Window, error) {
+	return []driver.Window{{ID: 1, Title: "Mail", Front: true}, {ID: 2, Title: "Shop", Own: d.own == 2}}, nil
+}
+func (d *sharedDriver) UseWindow(_ context.Context, id int64) error { d.own = id; return nil }
+func (d *sharedDriver) OwnWindow(context.Context) (driver.Window, bool) {
+	return driver.Window{ID: d.own, Title: "Shop", Own: true}, d.own != 0
+}
+func (d *sharedDriver) TypeText(ctx context.Context, text string) error {
+	if d.fail != nil {
+		return d.fail
+	}
+	return d.MockDriver.TypeText(ctx, text)
+}
+
+func TestAgentPicksAWindowAndIsToldWhereTheUserIs(t *testing.T) {
+	cfg := config.Default()
+	drv := &sharedDriver{MockDriver: driver.NewMockDriver()}
+	srv := NewServer(cfg, drv, agent.NewEngine(cfg, drv, provider.NewMockBrain()))
+	if !drv.shared {
+		t.Fatal("the desktop is not shared")
+	}
+	text := func(tool string, args map[string]any) string {
+		t.Helper()
+		res, err := srv.callTool(context.Background(), tool, args)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res["content"].([]map[string]any)[0]["text"].(string)
+	}
+	if got := text("desktop_snapshot", nil); strings.Contains(got, "another window") {
+		t.Fatalf("a note without a window: %s", got)
+	}
+	if got := text("desktop_windows", map[string]any{"use": float64(2)}); drv.own != 2 || !strings.Contains(got, `"yours":true`) {
+		t.Fatalf("window %d, %s", drv.own, got)
+	}
+	if got := text("desktop_snapshot", nil); !strings.Contains(got, "The user is working in another window") || !strings.Contains(got, `"title":"Shop"`) {
+		t.Fatalf("snapshot: %s", got)
+	}
+
+	// The agent must know what already ran, or it would do it twice.
+	drv.fail = driver.ErrUserBusy
+	_, err := srv.callTool(context.Background(), "desktop_act", map[string]any{"commands": "press Tab\ntype hello"})
+	if err == nil || !strings.Contains(err.Error(), "press Tab") || !strings.Contains(err.Error(), "do not repeat") {
+		t.Fatalf("err = %v", err)
+	}
+
+	if drv.batches != 1 {
+		t.Fatalf("one call made %d batches", drv.batches)
+	}
+
+	cfg.ShareDesktop = false
+	plain := &sharedDriver{MockDriver: driver.NewMockDriver()}
+	srv = NewServer(cfg, plain, nil)
+	if _, err := srv.callTool(context.Background(), "desktop_windows", nil); err == nil || plain.shared {
+		t.Fatal("shared although it is turned off")
 	}
 }
