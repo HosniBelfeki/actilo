@@ -334,8 +334,5 @@ for (const radio of document.querySelectorAll('input[name="mode"]')) {
   const ua = navigator.userAgent;
   const os = /Android|iPhone|iPad|Mobile/.test(ua) ? "" : /Windows/.test(ua) ? "windows" : /Macintosh/.test(ua) ? "macos" : /Linux/.test(ua) ? "linux" : "";
   const card = os && document.querySelector(`[data-os="${os}"]`);
-  if (card) {
-    card.classList.add("mine");
-    $("get").textContent = `Download for ${card.querySelector("h3").textContent}`;
-  }
+  if (card) card.classList.add("mine");
 }
