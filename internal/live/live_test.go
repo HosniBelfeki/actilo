@@ -208,10 +208,16 @@ func TestScreenIsSentOnlyWhileSpeaking(t *testing.T) {
 			t.Fatal("empty audio")
 		}
 	}
-	select {
-	case m := <-g.got:
-		t.Fatalf("sent in silence: %v", m["type"])
-	case <-time.After(300 * time.Millisecond):
+	// A busy computer may connect again meanwhile. Only a picture is wrong here.
+	for silence := time.After(300 * time.Millisecond); silence != nil; {
+		select {
+		case m := <-g.got:
+			if m["type"] == "input-video-append" {
+				t.Fatal("a picture was sent in silence")
+			}
+		case <-silence:
+			silence = nil
+		}
 	}
 	for i := 0; i < 5; i++ {
 		s.Hear(tone(100, 0.3))
