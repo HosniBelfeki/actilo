@@ -1,14 +1,25 @@
+# One pull request per group and week, instead of one per package. To skip an
+# update, tell Dependabot why: closing its pull request hides that version for good.
 version: 2
 updates:
   - package-ecosystem: gomod
     directory: /
     schedule: { interval: weekly }
+    groups:
+      go: { patterns: ["*"] }
   - package-ecosystem: npm
-    directory: /sdk/typescript
+    directories: [/ui, /sdk/typescript]
+    schedule: { interval: weekly }
+    groups:
+      npm: { patterns: ["*"] }
+  - package-ecosystem: pip
+    directory: /sdk/python
     schedule: { interval: weekly }
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }
+    groups:
+      actions: { patterns: ["*"] }
   - package-ecosystem: docker
     directory: /docker
     schedule: { interval: weekly }
