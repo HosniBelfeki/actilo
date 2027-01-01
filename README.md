@@ -48,14 +48,14 @@ One Go binary. Any model. Four modes. Safety rules written in code, not in a pro
 </p>
 
 <details>
-<summary><b>More: both videos with sound, and the pill and the Lens</b></summary>
+<summary><b>More: the videos, the pill and the Lens</b></summary>
 <br>
 
-<p align="center">The story with sound, 28 seconds:</p>
+<p align="center">The story, 28 seconds</p>
 
-https://github.com/user-attachments/assets/2da315ab-8879-476e-88b8-20f3a1ba329b
+https://github.com/user-attachments/assets/7756f810-8bf2-445c-a8f5-fe1f2064d011
 
-<p align="center">The full session with sound, 52 seconds:</p>
+<p align="center">The full session, 52 seconds</p>
 
 https://github.com/user-attachments/assets/a0566fb4-286e-46f7-91e4-3c19027297ef
 
