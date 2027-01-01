@@ -463,7 +463,7 @@ func pillMessages(opt Options) func(s *surface, raw string) {
 		case "open":
 			// Only Actilo's own pages, its download page and the pages where
 			// providers give out keys, in the user's default browser.
-			if opt.PillURL != "" && strings.HasPrefix(m.URL, baseOf(opt.PillURL)+"/") || catalog.IsKeyURL(m.URL) || m.URL == update.PageURL {
+			if mayOpen(opt.PillURL, m.URL) {
 				_ = windows.ShellExecute(0, windows.StringToUTF16Ptr("open"), windows.StringToUTF16Ptr(m.URL), nil, nil, 1)
 			}
 		case "quit":
@@ -472,6 +472,11 @@ func pillMessages(opt Options) func(s *surface, raw string) {
 			}
 		}
 	}
+}
+
+// mayOpen reports whether the pill page may send the browser to u.
+func mayOpen(pillURL, u string) bool {
+	return pillURL != "" && strings.HasPrefix(u, baseOf(pillURL)) || catalog.IsKeyURL(u) || u == update.PageURL
 }
 
 // applyAcrylic puts Windows' acrylic blur behind the window. Unlike the
