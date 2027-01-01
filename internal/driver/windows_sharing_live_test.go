@@ -44,7 +44,9 @@ class TestApp : Form {
         canvas.MouseDown += (s, e) => Note("canvas " + e.X + " " + e.Y);
         canvas.MouseWheel += (s, e) => Note("wheel " + e.Delta);
         canvas.MouseEnter += delegate { canvas.Focus(); };
-        Controls.AddRange(new Control[] { name, save, gift, canvas });
+        var send = new Button { Text = "Envoy\u00e9 \u0625\u0631\u0633\u0627\u0644", Location = new Point(330, 110), Size = new Size(140, 40) };
+        send.Click += delegate { Note("sent"); };
+        Controls.AddRange(new Control[] { name, save, gift, send, canvas });
         Activated += delegate { Note("activated"); };
         Deactivate += delegate { Note("deactivated"); };
         Shown += delegate { Activate(); name.Focus(); Note("ready"); };
@@ -206,6 +208,8 @@ func TestLiveSharedDesktop(t *testing.T) {
 	untouched("first button")
 	click("Gift")
 	work.wants("gift True")
+	click("Envoyé إرسال") // its name survives the way to the helper and back
+	work.wants("sent")
 	untouched("buttons")
 	if got := user.lines(); got != "" {
 		t.Errorf("the person's window noticed: %q", got)

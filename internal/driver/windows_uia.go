@@ -168,8 +168,13 @@ class ActiloUIA {
         // Before anything asks for a size: otherwise the first list mixes real
         // pixels with a scaled screen size, and every position in it is off.
         SetProcessDPIAware();
+        // Windows would use an old code page here, and names such as "Reduire" with an accent or
+        // any Arabic one would arrive as question marks.
+        var utf8 = new UTF8Encoding(false);
+        var input = new System.IO.StreamReader(Console.OpenStandardInput(), utf8);
+        Console.SetOut(new System.IO.StreamWriter(Console.OpenStandardOutput(), utf8));
         string line;
-        while ((line = Console.ReadLine()) != null) {
+        while ((line = input.ReadLine()) != null) {
             // "list REDACT WINDOW...", or "press WINDOW ROLE NAME X Y", with tabs
             // between them. Without a window it is the one in front.
             string[] part = line.Split('\t');
@@ -394,7 +399,7 @@ func ensureUIAHelperBuilt() (string, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
-	exePath := filepath.Join(dir, "actilo-uia-v6.exe")
+	exePath := filepath.Join(dir, "actilo-uia-v7.exe")
 	if st, err := os.Stat(exePath); err == nil && st.Size() > 0 {
 		return exePath, nil
 	}
@@ -404,7 +409,7 @@ func ensureUIAHelperBuilt() (string, error) {
 		return "", fmt.Errorf("csc.exe not found")
 	}
 
-	srcPath := filepath.Join(dir, "actilo-uia-v6.cs")
+	srcPath := filepath.Join(dir, "actilo-uia-v7.cs")
 	if err := os.WriteFile(srcPath, []byte(uiaHelperSource), 0o600); err != nil {
 		return "", err
 	}
