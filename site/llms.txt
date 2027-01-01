@@ -4,6 +4,10 @@
 
 Actilo is free. Users bring their own model key or run a local model. It has no telemetry. Modes: Drive, Background, Guide and Dry run.
 
+## Website
+- [Demos](https://actilo.github.io/#demo): short recordings in Excel, Paint, the calculator and a browser
+- [MCP server](https://actilo.github.io/mcp.html): setup for Claude Code, Codex, Cursor, Claude Desktop, Windsurf and Antigravity
+
 ## Docs
 - [README](https://github.com/HosniBelfeki/actilo/blob/main/README.md): features, installation, comparison with other agents
 - [Safety](https://github.com/HosniBelfeki/actilo/blob/main/docs/SAFETY.md): approvals, blocks, redaction and how to stop it
@@ -12,5 +16,5 @@ Actilo is free. Users bring their own model key or run a local model. It has no 
 
 ## Install
 - [Latest release](https://github.com/HosniBelfeki/actilo/releases/latest): installers for Windows, macOS and Linux
-- MCP server: command `actilo`, arguments `mcp --mode dry-run`
+- MCP server: `actilo connect claude-code` (or codex, cursor, claude-desktop, windsurf, antigravity), or command `actilo`, arguments `mcp --mode dry-run`
 - SDKs: `pip install actilo-sdk`, `npm install @actilo/sdk`
