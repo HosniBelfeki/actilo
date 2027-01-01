@@ -180,3 +180,14 @@ func TestRunOutOfStepsIsNotCompleted(t *testing.T) {
 		t.Fatalf("unexpected result %+v %v", res, err)
 	}
 }
+
+// A model can send a sentence and a command without the line break between them.
+func TestCommandGluedToASentenceRuns(t *testing.T) {
+	_, _, drv := runDone(t, "", nil,
+		[]string{"say I will change it.click_element 1", "done Chart changed"},
+		[]string{"done Chart changed"},
+	)
+	if snap := drv.StateSnapshot(); snap["chart_type"] != "bar" {
+		t.Fatalf("the command was lost: %+v", snap)
+	}
+}

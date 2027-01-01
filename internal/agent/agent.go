@@ -585,15 +585,23 @@ func (e *Engine) runWithAudio(ctx context.Context, goal string, initialAudio []b
 		// The model must keep sending: a silent stream would leave the run
 		// hanging ("stuck"), so each wait is bounded.
 		idle := time.NewTimer(e.streamIdle())
+		var held []string // the second half of a line that held two commands
 		for {
 			var chunk provider.StreamChunk
-			var open bool
-			select {
-			case chunk, open = <-stream:
-			case <-idle.C:
-				turnCancel()
-				msg := fmt.Sprintf("The model stopped answering for %s. Try again, or pick another model.", e.streamIdle().Round(time.Second))
-				return fail(turn, msg, errors.New(msg))
+			open := true
+			if len(held) > 0 {
+				chunk.Line, held = held[0], held[1:]
+			} else {
+				select {
+				case chunk, open = <-stream:
+				case <-idle.C:
+					turnCancel()
+					msg := fmt.Sprintf("The model stopped answering for %s. Try again, or pick another model.", e.streamIdle().Round(time.Second))
+					return fail(turn, msg, errors.New(msg))
+				}
+				if parts := dsl.SplitGlued(chunk.Line); len(parts) > 1 {
+					chunk.Line, held = parts[0], parts[1:]
+				}
 			}
 			if !open {
 				break

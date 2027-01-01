@@ -11,6 +11,7 @@ All notable changes to Actilo. The project follows [Semantic Versioning](https:/
 - When a model service refuses a request, Actilo says why in plain words and what to do: no credit left, a wrong key, or a model that is not offered. Before, it showed the raw answer.
 - On Windows, Shift with an arrow, Home or End selects text. Before, Shift had no effect.
 - A reply that the model service cuts off no longer runs its last, half-written command.
+- Some models, such as GPT-6 Luna, sent a sentence and a command without a line break, and the command was lost. It runs now.
 - After you approve a step with the mouse, Actilo goes on. It could take that move for you taking control.
 
 ### Added

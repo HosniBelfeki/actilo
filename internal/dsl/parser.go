@@ -578,6 +578,29 @@ func cleanLLMFormatting(s string) string {
 	return strings.TrimSpace(s)
 }
 
+// gluedRe finds a word that follows the end of a sentence without a space.
+var gluedRe = regexp.MustCompile(`[.!?…]([a-z_]+)\s`)
+
+// SplitGlued separates a command from the sentence in front of it. Some models
+// send both as two parts of a reply, and the line break between them is lost:
+// "say I will look.open Calculator".
+func SplitGlued(line string) []string {
+	trimmed := strings.TrimSpace(line)
+	if len(trimmed) < 4 || !strings.EqualFold(trimmed[:4], "say ") {
+		return []string{line}
+	}
+	for _, m := range gluedRe.FindAllStringSubmatchIndex(trimmed, -1) {
+		switch Kind(trimmed[m[2]:m[3]]) {
+		case CmdOpen, CmdURL, CmdClick, CmdDoubleClick, CmdRightClick, CmdClickElement, CmdMove, CmdDrag,
+			CmdScroll, CmdType, CmdPress, CmdWait, CmdZoom, CmdAsk, CmdDone:
+			if _, err := ParseLine(trimmed[m[2]:]); err == nil {
+				return []string{trimmed[:m[2]], trimmed[m[2]:]}
+			}
+		}
+	}
+	return []string{line}
+}
+
 // ErrIgnorable marks a line that is only a model's tool-call wrapper (for
 // example DeepSeek's "<｜DSML｜ calls>"): not a command, and not a mistake.
 var ErrIgnorable = errors.New("tool-call markup, not a command")
